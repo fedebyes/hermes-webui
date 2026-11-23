@@ -24,6 +24,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1006,8 +1007,193 @@ def _entry_pool_exhausted_reason(entry):
     return reason + "."
 
 
+# OpenCode Go's usage endpoint reports one rolling / weekly / monthly percentage per
+# *plan*, and a credential pool can hold several paid plans. The per-plan breakdown is
+# therefore a per-credential probe, not one call for the provider.
+_POOL_USAGE_PROBE_TIMEOUT_SECONDS = 5.0
+_POOL_USAGE_CACHE_TTL_SECONDS = 60.0
+_POOL_USAGE_CACHE_MAX_ENTRIES = 128
+# (response key, panel label, nominal length in seconds). Monthly is nominal (30 days):
+# it only has to sort after weekly on the composer chip.
+_OPENCODE_GO_POOL_USAGE_WINDOWS = (
+    ("rolling", "5-hour", 5 * 3600),
+    ("weekly", "Weekly", 7 * 86400),
+    ("monthly", "Monthly", 30 * 86400),
+)
+# (monotonic timestamp, result-or-None) keyed by credential identity. A failure is cached
+# too: a dead endpoint must not be re-probed once per request per credential.
+_POOL_USAGE_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
+_POOL_USAGE_CACHE_LOCK = threading.Lock()
+
+
+def _pool_usage_cache_key(provider_id: str, entry) -> str:
+    """Cache key for one credential: its id (stable), else label, else a token digest.
+
+    The token itself never enters the key — only its sha256 prefix, which is enough to
+    tell two unlabelled entries apart.
+    """
+    identity = _entry_value(entry, "id", "label")
+    if not identity:
+        token = _entry_value(entry, "runtime_api_key", "access_token") or ""
+        identity = hashlib.sha256(token.encode("utf-8")).hexdigest()[:16] if token else ""
+    return str(provider_id) + ":" + str(identity)
+
+
+def _opencode_go_usage_url(entry) -> str:
+    """Usage URL for one credential, honouring a per-entry base_url."""
+    base = _entry_value(entry, "base_url", "runtime_base_url") or ""
+    base = base.rstrip("/")
+    if not base:
+        return _OPENCODE_GO_QUOTA_URL
+    if base.endswith("/usage"):
+        return base
+    if not base.endswith("/v1"):
+        base += "/v1"
+    return base + "/usage"
+
+
+def _opencode_go_plan_name(payload: Any, quota: Any) -> str | None:
+    """A plan/account name from the response, when it carries one.
+
+    The live endpoint reports only ``usage``, so this is normally None and the credential
+    label names the plan. Free text is bounded so a response cannot inject a paragraph.
+    """
+    for source in (quota, payload):
+        if not isinstance(source, dict):
+            continue
+        for key in ("plan", "plan_name", "planName", "account", "account_name", "accountName"):
+            value = source.get(key)
+            if isinstance(value, dict):
+                value = value.get("name")
+            if isinstance(value, str) and value.strip():
+                return " ".join(value.split())[:64]
+    return None
+
+
+def _opencode_go_pool_usage_from_payload(payload: Any) -> dict[str, Any] | None:
+    """Windows for one credential from a ``/usage`` body, or None when none is usable.
+
+    ``_sanitize_opencode_go_quota`` serves the single-key card; the pool row additionally
+    needs the raw window name, so the keys are re-derived here with the same helpers.
+    """
+    if not isinstance(payload, dict):
+        return None
+    quota = payload.get("quota", payload.get("data", payload.get("usage", payload)))
+    if not isinstance(quota, dict):
+        return None
+    windows: list[dict[str, Any]] = []
+    for name, label, seconds in _OPENCODE_GO_POOL_USAGE_WINDOWS:
+        raw = quota.get(name)
+        if not isinstance(raw, dict):
+            continue
+        percent = _quota_number(raw.get("percent"))
+        if percent is None or float(percent) < 0:
+            continue
+        used_percent = max(0.0, min(100.0, float(percent)))
+        reset_at = _usage_api_reset_at(raw.get("resetsAt", raw.get("resets_at")))
+        windows.append({
+            "name": name,
+            "label": label,
+            "used_percent": used_percent,
+            "remaining_percent": 100.0 - used_percent,
+            "reset_at": reset_at,
+            "resets_at": reset_at,
+            "detail": _usage_api_status_detail(raw.get("status")),
+            "limit_window_seconds": seconds,
+        })
+    if not windows:
+        return None
+    return {"plan": _opencode_go_plan_name(payload, quota), "windows": windows}
+
+
+def _probe_pool_credential_usage(provider, entry):
+    """One credential's plan usage: ``{"plan": str|None, "windows": [...]}``, or None.
+
+    Only opencode-go answers this; every failure (missing token, non-200, timeout,
+    non-JSON, unrecognised body) is a None so a probe can never fail the quota endpoint.
+    The token is used in the request header only — never logged, returned or cached.
+    """
+    if str(provider or "").strip().lower() != "opencode-go":
+        return None
+    token = _entry_value(entry, "runtime_api_key", "access_token")
+    if not token:
+        return None
+    req = urllib.request.Request(
+        _opencode_go_usage_url(entry),
+        headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/json",
+            # OpenCode's WAF rejects urllib's default identity.
+            "User-Agent": "hermes-webui/1.0",
+            # Mandatory: without this session header the endpoint answers 401 as if the
+            # key were dead.
+            "x-opencode-session": str(uuid.uuid4()),
+        },
+    )
+    try:
+        with _BEARER_QUOTA_OPENER.open(req, timeout=_POOL_USAGE_PROBE_TIMEOUT_SECONDS) as resp:
+            raw = resp.read(_PROVIDER_QUOTA_MAX_BYTES + 1)
+        if len(raw) > _PROVIDER_QUOTA_MAX_BYTES:
+            return None
+        payload = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw)
+    except Exception:  # noqa: BLE001 - a probe failure must never surface to the caller
+        return None
+    try:
+        return _opencode_go_pool_usage_from_payload(payload)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cached_pool_credential_usage(provider, entry):
+    """``_probe_pool_credential_usage`` behind a 60 s per-credential TTL cache."""
+    key = _pool_usage_cache_key(str(provider or "").strip().lower(), entry)
+    now = time.monotonic()
+    with _POOL_USAGE_CACHE_LOCK:
+        cached = _POOL_USAGE_CACHE.get(key)
+        if cached is not None and (now - cached[0]) < _POOL_USAGE_CACHE_TTL_SECONDS:
+            return cached[1]
+    result = _probe_pool_credential_usage(provider, entry)
+    with _POOL_USAGE_CACHE_LOCK:
+        if len(_POOL_USAGE_CACHE) >= _POOL_USAGE_CACHE_MAX_ENTRIES:
+            stale = [
+                cached_key
+                for cached_key, (stamp, _value) in _POOL_USAGE_CACHE.items()
+                if (now - stamp) >= _POOL_USAGE_CACHE_TTL_SECONDS
+            ]
+            for cached_key in stale or list(_POOL_USAGE_CACHE):
+                _POOL_USAGE_CACHE.pop(cached_key, None)
+        _POOL_USAGE_CACHE[key] = (now, result)
+    return result
+
+
+def _pool_row_usage(provider, entry, fallback_label=None):
+    """(plan, windows) for one pool row; empty when the probe is unsupported or failed.
+
+    A successful probe always names the plan: the response's own plan/account name when it
+    carries one, else the credential label (the live endpoint reports no tier).
+    """
+    try:
+        usage = _cached_pool_credential_usage(provider, entry)
+    except Exception:  # noqa: BLE001 - defensive: the snapshot must always build
+        usage = None
+    if not isinstance(usage, dict):
+        return None, []
+    windows = usage.get("windows")
+    windows = list(windows) if isinstance(windows, list) else []
+    if not windows:
+        return None, []
+    plan = usage.get("plan")
+    if not (isinstance(plan, str) and plan):
+        plan = fallback_label
+    return plan or None, windows
+
+
 def _local_pool_snapshot(provider):
-    """Probe-free pool snapshot from local auth.json entries.
+    """Pool snapshot from local auth.json entries.
+
+    Rows are local-state driven; for opencode-go each credential additionally carries its
+    own plan usage windows (60 s cached probe). A failed probe leaves that row with
+    ``plan: None`` and ``windows: []`` exactly as before, so the probe is never load-bearing.
 
     Returns a SimpleNamespace compatible with _serialize_account_usage_snapshot,
     or None if the provider has no pool or no entries.
@@ -1025,14 +1211,15 @@ def _local_pool_snapshot(provider):
     dead_count = 0
     for index, entry in enumerate(entries, start=1):
         label = _safe_entry_label(entry, index)
+        plan, windows = _pool_row_usage(provider, entry, label)
         entry_status = str(_entry_value(entry, "last_status") or "").strip().lower()
         if entry_status == "dead":
             dead_count += 1
             rows.append({
                 "label": label,
                 "status": "dead",
-                "plan": None,
-                "windows": [],
+                "plan": plan,
+                "windows": windows,
                 "details": [],
                 "unavailable_reason": "Credential permanently revoked or invalid.",
                 "retry_after": None,
@@ -1043,8 +1230,8 @@ def _local_pool_snapshot(provider):
             rows.append({
                 "label": label,
                 "status": "exhausted",
-                "plan": None,
-                "windows": [],
+                "plan": plan,
+                "windows": windows,
                 "details": [],
                 "unavailable_reason": _entry_pool_exhausted_reason(entry),
                 "retry_after": _entry_pool_retry_after(entry),
@@ -1055,8 +1242,8 @@ def _local_pool_snapshot(provider):
             rows.append({
                 "label": label,
                 "status": "available",
-                "plan": None,
-                "windows": [],
+                "plan": plan,
+                "windows": windows,
                 "details": [],
                 "unavailable_reason": None,
                 "retry_after": None,
