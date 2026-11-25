@@ -1288,6 +1288,16 @@ function _micToastKeyForRecognitionError(error){
   let _micStartSeq=0;
   const _micHoldThresholdMs=300;
 
+  // Press-to-talk is OPT-IN. By default a press on the mic is a TOGGLE: the first
+  // tap starts the capture and it keeps running after the finger/button is
+  // released, so only the user decides when a recording ended and a long note is
+  // never cut short by lifting a finger. Setting `hermes-mic-hold-to-talk`='true'
+  // restores release-to-stop for whoever wants push-to-talk.
+  function _micHoldToTalk(){
+    try{ return localStorage.getItem('hermes-mic-hold-to-talk')==='true'; }
+    catch(_){ return false; }
+  }
+
   function _setButtonTooltipAndKey(btn, key){
     const text = t(key);
     btn.setAttribute('data-i18n-title', key);
@@ -1844,6 +1854,9 @@ function _micToastKeyForRecognitionError(error){
     if(!_micButtonAvailable()) return;
     _resetMicHoldState();
     _micPointerDown=true;
+    // Tap-to-toggle (default): the press itself neither starts nor stops anything —
+    // pointerup does the toggle, and releasing a long capture never ends it.
+    if(!_micHoldToTalk()) return;
     _micHoldTimer=setTimeout(async()=>{
       _micHoldTimer=null;
       if(!_micPointerDown||window._micActive) return;
