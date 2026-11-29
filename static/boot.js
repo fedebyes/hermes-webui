@@ -2595,7 +2595,7 @@ window.renderTranscript=function(container, messages, opts){
       return;
     }
     if(engine==="edge"){
-      const voice=localStorage.getItem("hermes-tts-voice")||"zh-CN-XiaoxiaoNeural";
+      const voice=localStorage.getItem("hermes-tts-voice")||"";
       const savedRate=parseFloat(localStorage.getItem("hermes-tts-rate"));
       const savedPitch=parseFloat(localStorage.getItem("hermes-tts-pitch"));
       let rate='', pitch='';
