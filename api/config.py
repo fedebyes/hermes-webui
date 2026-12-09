@@ -9101,6 +9101,11 @@ def _static_models_catalog_without_live_probes() -> dict:
 # only changes when the user adds/removes credentials, which is rare; a 24h TTL
 # is plenty safe and ensures get_available_models() cold paths are fast.
 _CREDENTIAL_POOL_CACHE: dict[tuple[str, str], tuple[float, "CredentialPool"]] = {}  # noqa: F821  forward-ref string annotation, resolved at runtime  # (profile_tag, pid) -> (ts, pool)
+# Content fingerprint of the auth store each cache row was built from:
+# (profile_tag, pid) -> sha256. A row whose fingerprint no longer matches
+# `auth.json` is stale even inside the 24h TTL — that is how an out-of-band
+# `hermes auth priority` reaches the quota chip without a restart.
+_CREDENTIAL_POOL_FP: dict[tuple[str, str], str] = {}
 
 
 def _credential_pool_profile_tag() -> str:
@@ -9116,6 +9121,30 @@ def _credential_pool_profile_tag() -> str:
     """
     try:
         return str(_get_auth_store_path())
+    except Exception:
+        return ""
+
+
+def _credential_pool_store_fingerprint() -> str:
+    """Fingerprint of the auth store the pool cache should reflect.
+
+    Reuses ``_auth_store_semantic_fingerprint``, which hashes ``auth.json``
+    with the credential-rotation fields stripped: a token refresh (rewrites the
+    whole file roughly every 14 minutes) keeps the same fingerprint, while a
+    deliberate pool edit — ``hermes auth priority``, ``add``, ``remove``, a
+    changed label/base_url — changes it and therefore busts the 24h pool cache.
+    That is what makes the quota surfaces follow the *new* default credential
+    instead of the previous one until the TTL expires or the process restarts.
+
+    Never raises: an unreadable store yields ``""``, which matches no cached
+    row, so the caller falls back to a fresh load rather than trusting a row of
+    unknown provenance.
+    """
+    try:
+        fp = _auth_store_semantic_fingerprint(_get_auth_store_path())
+        return hashlib.sha256(
+            json.dumps(fp, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
     except Exception:
         return ""
 
@@ -9152,7 +9181,18 @@ def _pool_entry_payloads(provider_id: str) -> list[dict[str, Any]]:
         from agent.credential_pool import load_pool as _load_pool
 
         _ck = (_credential_pool_profile_tag(), _pid)
+        _fp = _credential_pool_store_fingerprint()
         _cached = _CREDENTIAL_POOL_CACHE.get(_ck)
+        # A pool rewritten OUT OF BAND — `hermes auth priority|add|remove` from a
+        # shell, exactly what rotating the default credential is — leaves the
+        # 24h cache serving the OLD order, so a consumer that reads "entry 0" as
+        # "the credential that serves the next request" (the quota chip, the
+        # peak-spend pill) keeps printing the previous key's usage for a day.
+        # The fingerprint is the auth store's content minus the token-churn
+        # fields, so a priority/label/entry change busts the cache immediately
+        # while the ~14-min token refresh still does not.
+        if _cached is not None and _CREDENTIAL_POOL_FP.get(_ck) != _fp:
+            _cached = None
         if _cached is not None:
             _cp_ts, _cp_pool = _cached
             if (time.time() - _cp_ts) < 86400.0:
@@ -9160,10 +9200,12 @@ def _pool_entry_payloads(provider_id: str) -> list[dict[str, Any]]:
             else:
                 _cp_pool = _load_pool(_pid)
                 _CREDENTIAL_POOL_CACHE[_ck] = (time.time(), _cp_pool)
+                _CREDENTIAL_POOL_FP[_ck] = _fp
                 _all_entries = _cp_pool.entries() if _cp_pool is not None and hasattr(_cp_pool, "entries") else []
         else:
             _cp_pool = _load_pool(_pid)
             _CREDENTIAL_POOL_CACHE[_ck] = (time.time(), _cp_pool)
+            _CREDENTIAL_POOL_FP[_ck] = _fp
             _all_entries = _cp_pool.entries() if _cp_pool is not None and hasattr(_cp_pool, "entries") else []
     except ImportError:
         return []
@@ -10669,10 +10711,13 @@ def _invalidate_models_catalog_epoch(*, delete_disk: bool = True, provider_id: s
             # new generation can persist an old pool with the new fingerprint.
             if provider_id is None:
                 _CREDENTIAL_POOL_CACHE.clear()
+                _CREDENTIAL_POOL_FP.clear()
             else:
                 tag = _credential_pool_profile_tag()
                 _CREDENTIAL_POOL_CACHE.pop((tag, provider_id), None)
                 _CREDENTIAL_POOL_CACHE.pop((tag, _resolve_provider_alias(provider_id)), None)
+                _CREDENTIAL_POOL_FP.pop((tag, provider_id), None)
+                _CREDENTIAL_POOL_FP.pop((tag, _resolve_provider_alias(provider_id)), None)
             _cache_build_in_progress = False
             _cache_build_cv.notify_all()
             if delete_disk:
@@ -10717,6 +10762,8 @@ def invalidate_credential_pool_cache(provider_id: str):
         _cp_tag = _credential_pool_profile_tag()
         _CREDENTIAL_POOL_CACHE.pop((_cp_tag, provider_id), None)
         _CREDENTIAL_POOL_CACHE.pop((_cp_tag, _resolve_provider_alias(provider_id)), None)
+        _CREDENTIAL_POOL_FP.pop((_cp_tag, provider_id), None)
+        _CREDENTIAL_POOL_FP.pop((_cp_tag, _resolve_provider_alias(provider_id)), None)
     try:
         # api.providers imports from api.config; keep this lazy to avoid
         # import-cycle/module-initialization issues.
@@ -11294,11 +11341,13 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                                     _lp_t0 = time.monotonic()
                                     _cp_pool = _load_pool(_pid)
                                     _CREDENTIAL_POOL_CACHE[_ck] = (time.time(), _cp_pool)
+                                    _CREDENTIAL_POOL_FP[_ck] = _credential_pool_store_fingerprint()
                                     _all_entries = _cp_pool.entries()
                             else:
                                 _lp_t0 = time.monotonic()
                                 _cp_pool = _load_pool(_pid)
                                 _CREDENTIAL_POOL_CACHE[_ck] = (time.time(), _cp_pool)
+                                _CREDENTIAL_POOL_FP[_ck] = _credential_pool_store_fingerprint()
                                 _all_entries = _cp_pool.entries()
                             _explicit = [
                                 e for e in _all_entries
