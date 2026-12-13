@@ -26,6 +26,21 @@ _CRON_RUN_TS_RE = re.compile(r"\d{8}_\d{6}")
 
 
 _SESSIONS_CACHE_TTL_SECONDS = 2.5
+# #9474: measured duration of the most recent full rebuild. On a large store a
+# rebuild takes longer than the idle TTL above, so the entry is already stale
+# when the next poll arrives and every poll pays for a rebuild it cannot reuse.
+_SESSIONS_CACHE_LAST_BUILD_SECONDS = 0.0
+# Ceiling for the adaptive idle TTL, so a pathologically slow store cannot make
+# the sidebar serve arbitrarily old payloads.
+#
+# 60s, not 30s: `_streamingPollMs` in static/sessions.js is 30000 for BOTH the
+# streaming and the idle sidebar poll, so a 30s ceiling lands exactly ON the
+# client cadence — a poll that arrives a few ms late still sees an expired entry
+# and pays the full rebuild, which is the cost this scaling exists to remove.
+# 2x the poll interval keeps one rebuild per poll at worst instead of one per
+# poll. Structural changes are unaffected: the source stamp invalidates
+# immediately regardless of age.
+_SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS = 60.0
 # #4808: while a turn is actively streaming the frontend polls /api/sessions on a
 # fixed cadence (static/sessions.js `_streamingPollMs`). With the idle TTL of
 # 2.5s, the entry expires between streaming polls, so each poll can find it stale
@@ -393,6 +408,24 @@ def _session_list_cache_key(
 _ALL_PROFILES_STAMP_ROSTER_INCOMPLETE = ALL_PROFILES_ROSTER_INCOMPLETE
 
 
+def _sessions_cache_effective_ttl() -> float:
+    """Idle freshness window, never shorter than the rebuild it caches.
+
+    A TTL below the rebuild duration cannot be satisfied: the entry expires
+    before (or just as) the next poll arrives, so consecutive polls each pay the
+    full rebuild. Scale the window to twice the last measured build, bounded by
+    ``_SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS`` so a very slow store still
+    refreshes eventually. (#9474)
+    """
+    return max(
+        _SESSIONS_CACHE_TTL_SECONDS,
+        min(
+            _SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS,
+            _SESSIONS_CACHE_LAST_BUILD_SECONDS * 2.0,
+        ),
+    )
+
+
 def _session_list_cache_probe(
     key: tuple,
     allow_stale: bool = False,
@@ -420,7 +453,7 @@ def _session_list_cache_probe(
             return None, _SESSION_LIST_CACHE_MISSING
         # #4808: widen the freshness window while a turn is streaming so the fixed
         # streaming poll cadence doesn't force a full rebuild on every poll.
-        ttl = _SESSIONS_CACHE_TTL_SECONDS
+        ttl = _sessions_cache_effective_ttl()
         if _session_list_cache_streaming_freeze_marker() is not None:
             ttl = _SESSIONS_CACHE_STREAMING_TTL_SECONDS
         if (now - ts) < ttl:
@@ -455,6 +488,7 @@ def _session_list_cache_set(
     *,
     expected_invalidation_stamp: tuple[int, int] | None = None,
     source_stamp=None,
+    build_seconds: float = 0.0,
 ) -> bool:
     """Store a built payload under the source stamp it was certified against.
 
@@ -470,6 +504,10 @@ def _session_list_cache_set(
     """
     if not isinstance(payload, dict):
         return False
+    global _SESSIONS_CACHE_LAST_BUILD_SECONDS
+    if build_seconds > 0:
+        # Scale the next idle freshness window to how long this rebuild took.
+        _SESSIONS_CACHE_LAST_BUILD_SECONDS = float(build_seconds)
     stamp = (
         _session_list_cache_resolved_source_stamp(key)
         if source_stamp is None
