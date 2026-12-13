@@ -26,6 +26,26 @@ _CRON_RUN_TS_RE = re.compile(r"\d{8}_\d{6}")
 
 
 _SESSIONS_CACHE_TTL_SECONDS = 2.5
+# The client's idle sidebar poll (static/sessions.js `_streamingPollMs` is 30000 for
+# BOTH the streaming and the idle cadence). A freshness window shorter than the poll
+# interval cannot be satisfied: the entry expires before the next poll arrives, so
+# every poll pays a full rebuild — measured 2026-12-13, p50 292 ms and p90 1.2 s on a
+# healthy store, 14 of 93 requests over a second. That is the floor the adaptive window
+# sat at (the 2x scaling only bit when a rebuild passed 1.25 s, which on this store it
+# usually does not).
+#
+# Raising it is safe because freshness is not the TTL's job here: the cache is keyed on
+# a source stamp carrying the session-index stat, the state.db + WAL stat, the gateway
+# metadata stat and the settings write version, so anything that actually changes the
+# sidebar invalidates at once. #8986 is the incident where a rate-floor held DESPITE
+# the stamp; this floor is subordinate to it. A TTL only bounds how long a payload
+# nobody contradicted keeps being reused, and live runtime state (active stream,
+# pending flags, sort order) is overlaid on every response regardless of the cache.
+_SESSIONS_CACHE_IDLE_FLOOR_SECONDS = 30.0
+# Keep the two windows coherent: a floor above the streaming window would make the
+# streaming override shorten freshness instead of widening it.
+if _SESSIONS_CACHE_IDLE_FLOOR_SECONDS > 45.0:  # pragma: no cover - import-time guard
+    raise AssertionError("idle floor must not exceed the streaming TTL")
 # #9474: measured duration of the most recent full rebuild. On a large store a
 # rebuild takes longer than the idle TTL above, so the entry is already stale
 # when the next poll arrives and every poll pays for a rebuild it cannot reuse.
@@ -409,16 +429,24 @@ _ALL_PROFILES_STAMP_ROSTER_INCOMPLETE = ALL_PROFILES_ROSTER_INCOMPLETE
 
 
 def _sessions_cache_effective_ttl() -> float:
-    """Idle freshness window, never shorter than the rebuild it caches.
+    """Idle freshness window: never shorter than the client poll, nor than the rebuild.
 
-    A TTL below the rebuild duration cannot be satisfied: the entry expires
-    before (or just as) the next poll arrives, so consecutive polls each pay the
-    full rebuild. Scale the window to twice the last measured build, bounded by
-    ``_SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS`` so a very slow store still
-    refreshes eventually. (#9474)
+    Two bounds, in this order of authority:
+
+    * the client's poll interval (`_SESSIONS_CACHE_IDLE_FLOOR_SECONDS`) — a window
+      shorter than the cadence it serves expires before every poll, so each poll pays
+      a rebuild it could not reuse;
+    * twice the last measured build (#9474) — a store whose rebuild outlives the poll
+      gets a proportionally wider window, capped by
+      ``_SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS`` so a pathologically slow store still
+      refreshes eventually.
+
+    Freshness itself does not depend on this number: the cache is invalidated by its
+    source stamp the moment the index, state.db/WAL, gateway metadata or settings
+    change. The TTL only bounds reuse of a payload nothing contradicted.
     """
     return max(
-        _SESSIONS_CACHE_TTL_SECONDS,
+        _SESSIONS_CACHE_IDLE_FLOOR_SECONDS,
         min(
             _SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS,
             _SESSIONS_CACHE_LAST_BUILD_SECONDS * 2.0,

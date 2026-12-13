@@ -292,7 +292,7 @@ def test_a_commit_during_a_background_rebuild_is_not_certified_away(tmp_path, mo
         assert len(routes._get_cached_session_list_payload(key=env.key, builder=env.read)["sessions"]) == 2
         with routes._SESSIONS_CACHE_LOCK:
             ts, stamp, payload = routes._SESSIONS_CACHE[env.key]
-            routes._SESSIONS_CACHE[env.key] = (ts - routes._SESSIONS_CACHE_TTL_SECONDS - 1.0, stamp, payload)
+            routes._SESSIONS_CACHE[env.key] = (ts - routes._route_session_list_cache._sessions_cache_effective_ttl() - 1.0, stamp, payload)
         served_stale = routes._get_cached_session_list_payload(key=env.key, builder=env.read_then_commit)
         assert len(served_stale["sessions"]) == 2, "a stale-by-age hit is served while it rebuilds"
         _join_background_rebuilds()

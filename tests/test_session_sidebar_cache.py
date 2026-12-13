@@ -212,7 +212,7 @@ def test_session_list_cache_source_changed_owner_rebuilds_while_follower_reuses_
     with routes._SESSIONS_CACHE_LOCK:
         ts, stamp, payload = routes._SESSIONS_CACHE[key]
         routes._SESSIONS_CACHE[key] = (
-            ts - routes._SESSIONS_CACHE_TTL_SECONDS - 1.0,
+            ts - routes._route_session_list_cache._sessions_cache_effective_ttl() - 1.0,
             stamp,
             payload,
         )
@@ -506,7 +506,7 @@ def test_session_list_cache_owner_returns_stale_and_rebuilds_in_background(monke
     with routes._SESSIONS_CACHE_LOCK:
         ts, stamp, payload = routes._SESSIONS_CACHE[key]
         routes._SESSIONS_CACHE[key] = (
-            ts - routes._SESSIONS_CACHE_TTL_SECONDS - 1.0,
+            ts - routes._route_session_list_cache._sessions_cache_effective_ttl() - 1.0,
             stamp,
             payload,
         )
@@ -556,7 +556,7 @@ def test_session_list_cache_stale_background_rebuild_failure_releases_owner(monk
     with routes._SESSIONS_CACHE_LOCK:
         ts, stamp, payload = routes._SESSIONS_CACHE[key]
         routes._SESSIONS_CACHE[key] = (
-            ts - routes._SESSIONS_CACHE_TTL_SECONDS - 1.0,
+            ts - routes._route_session_list_cache._sessions_cache_effective_ttl() - 1.0,
             stamp,
             payload,
         )
@@ -950,7 +950,7 @@ def test_streaming_widens_cache_freshness_window(monkeypatch):
 
     routes._session_list_cache_set(key, _session_cache_payload("live"))
     # Age it past the idle TTL but keep it under the streaming TTL.
-    _age_cache_entry(key, routes._SESSIONS_CACHE_TTL_SECONDS + 1.0)
+    _age_cache_entry(key, routes._route_session_list_cache._sessions_cache_effective_ttl() + 1.0)
 
     # Idle (no active stream) → stale → miss.
     monkeypatch.setattr(routes, "_active_stream_ids", lambda: set())
@@ -959,7 +959,7 @@ def test_streaming_widens_cache_freshness_window(monkeypatch):
 
     # Re-seed + re-age, now WITH an active stream → fresh (held).
     routes._session_list_cache_set(key, _session_cache_payload("live"))
-    _age_cache_entry(key, routes._SESSIONS_CACHE_TTL_SECONDS + 1.0)
+    _age_cache_entry(key, routes._route_session_list_cache._sessions_cache_effective_ttl() + 1.0)
     monkeypatch.setattr(routes, "_active_stream_ids", lambda: {"turn-1"})
     payload_stream, fresh_stream = routes._session_list_cache_get(key)
     assert fresh_stream is True
@@ -981,25 +981,29 @@ def test_streaming_window_still_evicts_past_streaming_ttl(monkeypatch):
 
 
 def test_streaming_window_does_not_extend_idle_ttl(monkeypatch):
-    """Regression guard: with NO active stream the idle 2.5s TTL is unchanged —
-    an entry aged just past it must read stale (byte-for-byte idle behavior)."""
+    """Regression guard: with NO active stream the idle window is the idle window —
+    an entry aged just past it must read stale (no help from the streaming TTL)."""
     routes._session_list_cache_clear()
     key = _streaming_ttl_key()
     monkeypatch.setattr(routes, "_session_list_cache_source_stamp", lambda k: ("stable",))
     monkeypatch.setattr(routes, "_active_stream_ids", lambda: set())
 
     routes._session_list_cache_set(key, _session_cache_payload("idle"))
-    _age_cache_entry(key, routes._SESSIONS_CACHE_TTL_SECONDS + 0.5)
+    _age_cache_entry(key, routes._route_session_list_cache._sessions_cache_effective_ttl() + 0.5)
     payload, fresh = routes._session_list_cache_get(key)
     assert payload is None and fresh is False
 
 
 def test_adaptive_idle_ttl_outlives_a_slow_rebuild_and_is_capped(monkeypatch):
-    """#9474: the idle window must not be shorter than the rebuild it caches.
+    """#9474: the idle window must not be shorter than the poll OR the rebuild it caches.
 
-    A store whose rebuild takes ~6s with a 2.5s TTL rebuilds on every poll.
-    ``_session_list_cache_set(build_seconds=...)`` publishes the measured
-    duration and the probe scales the next window to 2x it, bounded at 30s.
+    A store whose rebuild takes ~6 s with a 2.5 s TTL rebuilt on every poll.
+    ``_session_list_cache_set(build_seconds=...)`` publishes the measured duration and
+    the probe scales the next window to 2x it, bounded at 60 s — and floored at the
+    client's own 30 s poll cadence, because a window shorter than the cadence it serves
+    expires before every poll. Freshness does not rest on this number: the source stamp
+    invalidates the entry the moment the index/state.db/settings change, so the TTL only
+    bounds reuse of a payload nothing contradicted.
     """
     cache = routes._route_session_list_cache
     monkeypatch.setattr(cache, "_SESSIONS_CACHE_LAST_BUILD_SECONDS", 0.0)
@@ -1008,18 +1012,26 @@ def test_adaptive_idle_ttl_outlives_a_slow_rebuild_and_is_capped(monkeypatch):
     routes._session_list_cache_clear()
     key = _streaming_ttl_key()
 
-    # No measured build yet: the idle TTL is the historical base TTL.
-    assert cache._sessions_cache_effective_ttl() == routes._SESSIONS_CACHE_TTL_SECONDS
+    # No measured build yet: the window is the client poll cadence, not the 2.5s base.
+    assert cache._sessions_cache_effective_ttl() == cache._SESSIONS_CACHE_IDLE_FLOOR_SECONDS
+    assert cache._SESSIONS_CACHE_IDLE_FLOOR_SECONDS > routes._SESSIONS_CACHE_TTL_SECONDS
 
     assert routes._session_list_cache_set(
         key, _session_cache_payload("slow"), build_seconds=6.0
     )
-    assert cache._sessions_cache_effective_ttl() == 12.0
-    # A poll arriving after the base TTL but inside the scaled window is FRESH,
-    # instead of paying the 6s rebuild again.
-    _age_cache_entry(key, routes._SESSIONS_CACHE_TTL_SECONDS + 2.5)
+    # A 6s rebuild is still well inside the 30s floor: the floor wins.
+    assert cache._sessions_cache_effective_ttl() == cache._SESSIONS_CACHE_IDLE_FLOOR_SECONDS
+    # A poll arriving at 29s — one second inside the client cadence — is FRESH,
+    # instead of paying the rebuild again. This is the case that used to fail.
+    _age_cache_entry(key, 29.0)
     payload, fresh = routes._session_list_cache_get(key)
     assert payload == _session_cache_payload("slow") and fresh is True
+
+    # A rebuild that outlives the floor widens the window to 2x the measurement.
+    assert routes._session_list_cache_set(
+        key, _session_cache_payload("slower"), build_seconds=20.0
+    )
+    assert cache._sessions_cache_effective_ttl() == 40.0
 
     # A pathologically slow rebuild still expires at the ceiling.
     assert routes._session_list_cache_set(

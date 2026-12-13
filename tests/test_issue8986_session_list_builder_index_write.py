@@ -209,7 +209,7 @@ def test_a_background_rebuild_that_rewrites_the_index_leaves_a_fresh_entry(tmp_p
         routes._get_cached_session_list_payload(key=env.key, builder=build)  # owner build
         with routes._SESSIONS_CACHE_LOCK:
             ts, stamp, payload = routes._SESSIONS_CACHE[env.key]
-            routes._SESSIONS_CACHE[env.key] = (ts - routes._SESSIONS_CACHE_TTL_SECONDS - 1.0, stamp, payload)
+            routes._SESSIONS_CACHE[env.key] = (ts - routes._route_session_list_cache._sessions_cache_effective_ttl() - 1.0, stamp, payload)
         routes._get_cached_session_list_payload(key=env.key, builder=build)  # stale by age: background
         _join_background_rebuilds()
         assert routes._get_cached_session_list_payload(key=env.key, builder=_must_not_rebuild) == env.read()
