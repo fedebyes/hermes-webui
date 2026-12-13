@@ -32,7 +32,15 @@ _SESSIONS_CACHE_TTL_SECONDS = 2.5
 _SESSIONS_CACHE_LAST_BUILD_SECONDS = 0.0
 # Ceiling for the adaptive idle TTL, so a pathologically slow store cannot make
 # the sidebar serve arbitrarily old payloads.
-_SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS = 30.0
+#
+# 60s, not 30s: `_streamingPollMs` in static/sessions.js is 30000 for BOTH the
+# streaming and the idle sidebar poll, so a 30s ceiling lands exactly ON the
+# client cadence — a poll that arrives a few ms late still sees an expired entry
+# and pays the full rebuild, which is the cost this scaling exists to remove.
+# 2x the poll interval keeps one rebuild per poll at worst instead of one per
+# poll. Structural changes are unaffected: the source stamp invalidates
+# immediately regardless of age.
+_SESSIONS_CACHE_ADAPTIVE_TTL_MAX_SECONDS = 60.0
 # #4808: while a turn is actively streaming the frontend polls /api/sessions on a
 # fixed cadence (static/sessions.js `_streamingPollMs`). With the idle TTL of
 # 2.5s, the entry expires between streaming polls, so each poll can find it stale
