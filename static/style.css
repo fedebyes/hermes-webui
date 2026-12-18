@@ -8019,10 +8019,8 @@ html[data-conversation-outline="enabled"] #outlineToggleBtn:not([hidden]){displa
 .voice-toggle-switch[aria-checked="true"] .voice-toggle-track{background:var(--accent);}
 .voice-toggle-switch[aria-checked="true"] .voice-toggle-knob{transform:translateX(14px);}
 .voice-toggle-label{font-size:11px;line-height:1;user-select:none;}
-.voice-notes-bar{display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px 12px 14px;}
-body.voice-notes-mode #msg{display:none;}
+.voice-notes-bar{display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 12px 4px;}
 body.voice-notes-mode .composer-left > *:not(#btnVoiceToggle){display:none!important;}
-body.voice-notes-mode .composer-right{display:none;}
 body.voice-notes-mode .composer-mobile-config-panel{display:none;}
 body.voice-notes-mode #voiceNotesBar{display:flex;}
 .voice-record-btn{width:64px;height:64px;border-radius:50%;border:none;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.25);transition:transform .12s ease,background .15s ease;-webkit-tap-highlight-color:transparent;}

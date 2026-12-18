@@ -33,15 +33,16 @@ def test_markup_has_toggle_and_voice_bar():
 def test_css_swaps_the_composer_interface_and_styles_bubbles():
     css = _src("style.css")
     for needle in (
-        "body.voice-notes-mode #msg{display:none;}",
         "body.voice-notes-mode #voiceNotesBar{display:flex;}",
-        "body.voice-notes-mode .composer-right{display:none;}",
         ".voice-record-btn{",
         ".attach-voice-speed{",
         ".msg-voice-tts{",
         "body:not(.voice-notes-mode) .msg-voice-tts{display:none;}",
     ):
         assert needle in css, needle
+    # Text input and the send button stay usable in voice mode.
+    assert "body.voice-notes-mode #msg{display:none" not in css
+    assert "body.voice-notes-mode .composer-right{display:none" not in css
 
 
 def test_ui_speed_constants_and_cycle_wired_into_voice_chip():
