@@ -48,6 +48,12 @@ from api.agent_sessions import state_db_file_uri  # same UNC-aware URI as the re
 INDEXES = {
     "idx_messages_session": ("messages", (("session_id", "BINARY"), ("timestamp", "BINARY"))),
     "idx_messages_session_role": ("messages", (("session_id", "BINARY"), ("role", "NOCASE"))),
+    # Covering aggregate for the sidebar's CLI-session projection
+    # (api/models.py `_load_cli_sessions_uncached`): it used to fetch every
+    # message row's `role` from the table once per candidate session. Measured
+    # 2026-12-18 on the 1.1 GB state.db (251k messages): the aggregate query
+    # 140 -> 65 ms warm and index-only (the cold read is the page-fetch win).
+    "idx_messages_session_ts_role": ("messages", (("session_id", "BINARY"), ("timestamp", "BINARY"), ("role", "BINARY"))),
     "idx_sessions_webui_fingerprint": ("sessions", tuple((c, "BINARY") for c in
         ("source", "id", "message_count", "last_activity_at"))),
 }

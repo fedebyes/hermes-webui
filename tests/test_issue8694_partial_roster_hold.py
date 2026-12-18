@@ -31,6 +31,14 @@ import api.models as models
 _REAL_CONTEXTS = models._all_profiles_cli_contexts
 
 
+def _settle_background_rebuild(r, key, timeout: float = 5.0) -> None:
+    """Wait for an in-flight background session-list rebuild to finish."""
+    with r._SESSIONS_CACHE_LOCK:
+        event = r._SESSIONS_CACHE_INFLIGHT.get(key)
+    if event is not None:
+        assert event.wait(timeout), "background session-list rebuild did not finish"
+
+
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     import api.routes as r
@@ -175,8 +183,13 @@ def test_partial_roster_must_not_certify_a_foreign_desktop_row(store, two_profil
     assert before != after and before[:2] == after[:2] and before[5] == after[5]
     # With a partial roster the all-profiles stamp cannot see bravo's commit.
     assert (before[6] == after[6]) is (roster_failure is not None)
-    observed = [[item["session_id"] for item in get()["sessions"]] for _ in range(3)]
-    assert observed == [[], [], []], "a deleted foreign Desktop row must revalidate despite a partial roster"
+    first = get()
+    assert [item["session_id"] for item in first["sessions"]] == ["a"], (
+        "the stale payload is served while the background rebuild runs"
+    )
+    _settle_background_rebuild(r, key)
+    observed = [[item["session_id"] for item in get()["sessions"]] for _ in range(2)]
+    assert observed == [[], []], "a deleted foreign Desktop row must revalidate despite a partial roster"
 
 
 def _metadata_only_churn_builds(store, two_profiles, monkeypatch, *, roster_failure):
@@ -198,6 +211,7 @@ def _metadata_only_churn_builds(store, two_profiles, monkeypatch, *, roster_fail
     store.gateway.write_text(json.dumps({"external_metadata_tick": 2}))
     probe_payload, status = r._session_list_cache_probe(key, allow_stale=True)
     r._get_cached_session_list_payload(key=key, builder=build)
+    _settle_background_rebuild(r, key)
     return status, len(builds)
 
 
@@ -343,7 +357,12 @@ def test_a_partial_roster_read_by_the_builder_is_rebuilt_on_the_next_source_move
     _payload, status = r._session_list_cache_probe(key, allow_stale=True)
     assert status == r._SESSION_LIST_CACHE_STALE_SOURCE
     second = r._get_cached_session_list_payload(key=key, builder=build)
-    assert sorted(row["session_id"] for row in second["sessions"]) == ["bravo", "default"]
+    assert [row["session_id"] for row in second["sessions"]] == ["default"], (
+        "the stale (partial) payload is served while the background rebuild runs"
+    )
+    _settle_background_rebuild(r, key)
+    third = r._get_cached_session_list_payload(key=key, builder=build)
+    assert sorted(row["session_id"] for row in third["sessions"]) == ["bravo", "default"]
     assert len(builds) == 2
 
 
@@ -431,8 +450,12 @@ def test_a_failed_row_load_inside_the_builder_is_rebuilt_on_the_next_source_move
         c.execute("INSERT INTO messages VALUES(3,'n')")
     fail.append(1)  # only the builder's read hits the lock
     stale = r._get_cached_session_list_payload(key=key, builder=build)
-    assert ids(stale) == ["a", "z"], "the builder served last-known-good rows"
+    assert ids(stale) == ["a", "z"], "the cache served the last-known-good payload"
+    _settle_background_rebuild(r, key)  # the failing background load is consumed here
     store.gateway.write_text(json.dumps({"external_metadata_tick": 51}))
     _payload, status = r._session_list_cache_probe(key, allow_stale=True)
     assert status == r._SESSION_LIST_CACHE_STALE_SOURCE
+    stale_again = r._get_cached_session_list_payload(key=key, builder=build)
+    assert ids(stale_again) == ["a", "z"], "the stale payload is served while the rebuild runs"
+    _settle_background_rebuild(r, key)
     assert ids(r._get_cached_session_list_payload(key=key, builder=build)) == ["a", "n", "z"]

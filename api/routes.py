@@ -3951,15 +3951,15 @@ def _get_cached_session_list_payload(
         return cached
 
     stale = cached  # a stale payload when one exists, else None
-    stale_reason = (
-        cache_status
-        if cache_status in (
-            _SESSION_LIST_CACHE_STALE_AGE,
-            _SESSION_LIST_CACHE_STALE_SOURCE,
-        )
-        else None
-    )
-    if stale is not None and stale_reason != "source":
+    # Any stale entry -- TTL age OR a moved source stamp -- is served NOW and
+    # refreshed by the background rebuild thread below. The synchronous owner
+    # rebuild is reserved for a cold miss (nothing cached) and for an explicitly
+    # cleared cache (mutations drop the entry, so a rename/delete/create still
+    # rebuilds synchronously): waiting on the source-stale rebuild is what made
+    # /api/sessions block for seconds every time state.db moved (measured
+    # 2026-12-18: 1.4 s on the pruned store, 8 s before it; the CLI/state.db
+    # projection is ~80% of the rebuild).
+    if stale is not None:
         event, is_owner = _session_list_cache_claim_rebuild(key)
         if is_owner:
             if diag is not None:

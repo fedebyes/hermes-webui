@@ -181,7 +181,13 @@ def test_next_sidebar_read_shows_a_save_that_publishes_no_list_event(
         "the save must move the session index the stamp watches"
     )
     row = _sidebar_row(sidebar.sid)
-    assert after(row), f"{path}: the next GET /api/sessions served the pre-save row {row!r}"
+    assert before(row), (
+        f"{path}: the GET that notices the new index must serve the cached row while "
+        f"the rebuild runs, not block on it (got {row!r})"
+    )
+    _join_background_rebuilds()
+    row = _sidebar_row(sidebar.sid)
+    assert after(row), f"{path}: the GET after the background rebuild served the pre-save row {row!r}"
 
 
 def test_index_only_churn_rebuilds_on_the_next_read(monkeypatch):
@@ -217,7 +223,9 @@ def test_index_only_churn_rebuilds_on_the_next_read(monkeypatch):
         assert served_id() == "build-1"
         assert served_id() == "build-1", "a second read inside the TTL is a cache hit"
         generation["index"] += 1
-        assert served_id() == "build-2", "index churn was served from the old entry"
+        assert served_id() == "build-1", "the stale payload is served while the rebuild runs"
+        _join_background_rebuilds()
+        assert served_id() == "build-2", "index churn must rebuild once the background rebuild lands"
         assert len(built) == 2
     finally:
         routes._session_list_cache_clear()
@@ -298,6 +306,9 @@ def test_a_commit_during_a_background_rebuild_is_not_certified_away(tmp_path, mo
         _join_background_rebuilds()
         expected = env.read()
         assert len(expected["sessions"]) == 3, "the commit really landed during the background build"
+        served = routes._get_cached_session_list_payload(key=env.key, builder=env.read)
+        assert len(served["sessions"]) == 2, "the stale 2-row entry is served while it is rebuilt"
+        _join_background_rebuilds()
         assert routes._get_cached_session_list_payload(key=env.key, builder=env.read) == expected, (
             "the background rebuild certified its pre-commit rows with a post-commit stamp"
         )
@@ -319,6 +330,9 @@ def test_a_commit_during_the_fallback_rebuild_is_not_certified_away(tmp_path, mo
     expected = env.read()
     assert len(expected["sessions"]) == 3
     try:
+        served = routes._get_cached_session_list_payload(key=env.key, builder=env.read)
+        assert len(served["sessions"]) == 2, "the stale 2-row entry is served while it is rebuilt"
+        _join_background_rebuilds()
         assert routes._get_cached_session_list_payload(key=env.key, builder=env.read) == expected, (
             "the fallback rebuild certified its pre-commit rows with a post-commit stamp"
         )
@@ -355,6 +369,9 @@ def test_a_commit_hidden_by_a_colliding_stat_pair_is_not_held(tmp_path, monkeypa
         assert before != after, "only the session index moved"
         expected = env.read()
         assert expected != initial
+        served = routes._get_cached_session_list_payload(key=env.key, builder=env.read)
+        assert served == initial, "the stale payload is served while the index-move rebuild runs"
+        _join_background_rebuilds()
         assert routes._get_cached_session_list_payload(key=env.key, builder=env.read) == expected
     finally:
         routes._session_list_cache_clear()

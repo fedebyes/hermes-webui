@@ -7,6 +7,14 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+
+def _settle_background_rebuild(routes, timeout: float = 5.0) -> None:
+    """Wait for an in-flight background session-list rebuild to finish."""
+    with routes._SESSIONS_CACHE_LOCK:
+        events = list(routes._SESSIONS_CACHE_INFLIGHT.values())
+    for event in events:
+        assert event.wait(timeout), "background session-list rebuild did not finish"
+
 pytestmark = pytest.mark.requires_agent_modules
 
 
@@ -607,7 +615,15 @@ def test_api_sessions_overlays_webui_state_db_summary_after_desktop_append(monke
     second = _GetHandler("/api/sessions?sidebar_source=webui")
     routes.handle_get(second, urlparse(second.path))
     assert second.status == 200
-    row = next(row for row in second.response_json["sessions"] if row["session_id"] == sid)
+    stale_row = next(row for row in second.response_json["sessions"] if row["session_id"] == sid)
+    assert stale_row["message_count"] == 2, (
+        "the request that notices the append serves the cached payload while the rebuild runs"
+    )
+    _settle_background_rebuild(routes)
+    third = _GetHandler("/api/sessions?sidebar_source=webui")
+    routes.handle_get(third, urlparse(third.path))
+    assert third.status == 200
+    row = next(row for row in third.response_json["sessions"] if row["session_id"] == sid)
     assert row["message_count"] == 4
     assert row["last_message_at"] == 1003.0
     assert row["updated_at"] == 1003.0
@@ -713,11 +729,20 @@ def test_api_sessions_reconciles_a_committed_append_under_transient_fingerprint_
 
     # Immediate next request: the same transient-lock schedule repeats on its
     # fingerprint read, so only the state.db stat movement (asserted above) can
-    # reconcile it.
+    # reconcile it. The request serves the cached payload and schedules the
+    # rebuild; the rebuild lands in a daemon thread and the next read sees it.
     second = _GetHandler("/api/sessions?sidebar_source=webui")
     routes.handle_get(second, urlparse(second.path))
     assert second.status == 200
-    row = next(row for row in second.response_json["sessions"] if row["session_id"] == sid)
+    stale_row = next(row for row in second.response_json["sessions"] if row["session_id"] == sid)
+    assert stale_row["message_count"] == 2, (
+        "the request that notices the append serves the cached payload while the rebuild runs"
+    )
+    _settle_background_rebuild(routes)
+    third = _GetHandler("/api/sessions?sidebar_source=webui")
+    routes.handle_get(third, urlparse(third.path))
+    assert third.status == 200
+    row = next(row for row in third.response_json["sessions"] if row["session_id"] == sid)
 
     conn = sqlite3.connect(db_path)
     try:

@@ -990,7 +990,16 @@ def read_importable_agent_session_rows(
 
         parent_expr = _optional_col('parent_session_id', session_cols)
         session_source_expr = _optional_col('session_source', session_cols)
-        model_config_expr = _optional_col('model_config', session_cols)
+        # `s.model_config` is deliberately NOT read by the grouped SQL below:
+        # with the candidate-window CTE, SQLite carries the bare column through
+        # the GROUP BY sorter for every joined message row, and the
+        # multi-dozen-KB lineage JSON made that aggregate ~20x slower (measured
+        # 2026-12-18 on the 1.1 GB state.db: 160 candidates / 249k message
+        # rows, 40 -> 850 ms with `s.model_config` in the SELECT list).
+        # `_attach_model_config` restores the exact value per returned row with
+        # one PK-keyed IN query (milliseconds) so the lineage classifier sees
+        # the same dict it always did.
+        model_config_expr = "NULL AS model_config"
         ended_expr = _optional_col('ended_at', session_cols)
         end_reason_expr = _optional_col('end_reason', session_cols)
         user_id_expr = _optional_col('user_id', session_cols)
@@ -1228,6 +1237,34 @@ def read_importable_agent_session_rows(
             projected = [_with_normalized_source(row) for row in projected]
             return [row for row in projected if is_cli_session_row_visible(row)]
 
+        def _attach_model_config(rows: list[dict]) -> list[dict]:
+            """Fetch ``model_config`` for the rows a grouped query returned.
+
+            The grouped SELECT carries ``NULL AS model_config`` (see the note
+            on ``model_config_expr``); this PK-keyed lookup restores the real
+            value the continuation classifier expects.
+            """
+            if not rows or 'model_config' not in session_cols:
+                return rows
+            by_id: dict[str, dict] = {}
+            for row in rows:
+                sid = row.get('id')
+                if sid is not None and str(sid) not in by_id:
+                    by_id[str(sid)] = row
+            ids = list(by_id)
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                placeholders = ",".join("?" * len(chunk))
+                cur.execute(
+                    f"SELECT id, model_config FROM sessions WHERE id IN ({placeholders})",
+                    chunk,
+                )
+                for value_row in cur.fetchall():
+                    target = by_id.get(str(value_row['id']))
+                    if target is not None:
+                        target['model_config'] = value_row['model_config']
+            return rows
+
         if limit is not None:
             result_limit = max(0, int(limit))
             if result_limit == 0:
@@ -1290,7 +1327,7 @@ def read_importable_agent_session_rows(
                 candidate_limit = max(result_limit * multiplier, result_limit)
                 cur.execute(candidate_sql, [*params, candidate_limit])
                 raw_rows = [dict(row) for row in cur.fetchall()]
-                projected = _project(raw_rows)
+                projected = _project(_attach_model_config(raw_rows))
                 window_exhausted = (
                     len(raw_rows) >= candidate_limit
                     and len(projected) < result_limit
@@ -1367,7 +1404,8 @@ def read_importable_agent_session_rows(
             """,
             params,
         )
-        return _result(_project([dict(row) for row in cur.fetchall()]))
+        raw_rows = _attach_model_config([dict(row) for row in cur.fetchall()])
+        return _result(_project(raw_rows))
 
 
 def read_assigned_project_row_counts(

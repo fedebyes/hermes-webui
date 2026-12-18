@@ -37,6 +37,19 @@ def _session_cache_payload(marker: str, *, all_profiles: bool = False) -> dict:
     }
 
 
+def _settle_background_rebuild(key, timeout: float = 5.0) -> None:
+    """Wait for an in-flight background session-list rebuild to finish.
+
+    The cache serves stale entries immediately and refreshes them in a daemon
+    thread; tests that assert the refreshed payload has landed wait on the
+    in-flight event instead of racing the thread.
+    """
+    with routes._SESSIONS_CACHE_LOCK:
+        event = routes._SESSIONS_CACHE_INFLIGHT.get(key)
+    if event is not None:
+        assert event.wait(timeout), "background session-list rebuild did not finish"
+
+
 def test_session_list_cache_key_separates_profile_and_all_profiles():
     routes._session_list_cache_clear()
 
@@ -198,7 +211,14 @@ def test_session_list_cache_follower_wait_stage_when_rebuild_inflight(monkeypatc
     assert "session_list_cache_hit" in owner_diag.stages or "session_list_cache_stored" in owner_diag.stages
 
 
-def test_session_list_cache_source_changed_owner_rebuilds_while_follower_reuses_stale(monkeypatch):
+def test_session_list_cache_source_changed_owner_returns_stale_and_rebuilds_in_background(monkeypatch):
+    """A moved source stamp is served stale NOW and refreshed in the background.
+
+    No request may block on the rebuild: the moved stamp is answered from the
+    cached payload and the refresh runs in a daemon thread, certified by the
+    stamp read before the build. Followers get the same stale payload while the
+    rebuild is in flight.
+    """
     routes._session_list_cache_clear()
 
     key = routes._session_list_cache_key(
@@ -216,10 +236,10 @@ def test_session_list_cache_source_changed_owner_rebuilds_while_follower_reuses_
             stamp,
             payload,
         )
-    # Simulate state.db/WAL/fingerprint changing after the stale payload was
-    # cached. The owner must rebuild synchronously so committed external state is
-    # visible immediately, but followers can still use stale while that rebuild
-    # is blocked; otherwise sidebar polling can pile up behind a slow rebuild.
+    # Simulate state.db/WAL/fingerprint changing after the cached payload.
+    # Nobody blocks on the rebuild: the requester gets the stale payload at
+    # once and the refresh runs in a daemon thread (here held on `release`),
+    # so followers get the same stale payload while that rebuild is in flight.
     monkeypatch.setattr(
         routes,
         "_session_list_cache_source_stamp",
@@ -256,7 +276,9 @@ def test_session_list_cache_source_changed_owner_rebuilds_while_follower_reuses_
     follower_thread = threading.Thread(target=follower)
     try:
         owner_thread.start()
-        assert started.wait(1.0)
+        owner_thread.join(1.0)
+        assert not owner_thread.is_alive(), "the stale owner must not wait on the rebuild"
+        assert started.wait(1.0), "the stale owner should kick off a background rebuild"
         follower_thread.start()
         follower_thread.join(1.0)
         assert not follower_thread.is_alive()
@@ -265,18 +287,26 @@ def test_session_list_cache_source_changed_owner_rebuilds_while_follower_reuses_
         owner_thread.join(2.0)
         follower_thread.join(2.0)
 
-    assert owner_result["payload"] == _session_cache_payload("fresh")
+    assert owner_result["payload"] == _session_cache_payload("stale")
     assert follower_result["payload"] == _session_cache_payload("stale")
-    assert "session_list_cache_rebuild_owner" in owner_diag.stages
-    assert "session_list_cache_wait_stale_fallback" in follower_diag.stages
+    assert "session_list_cache_stale_background_rebuild" in owner_diag.stages
+    assert "session_list_cache_stale_return" in follower_diag.stages
+    _settle_background_rebuild(key)
+    assert (
+        routes._get_cached_session_list_payload(key=key, builder=builder)
+        == _session_cache_payload("fresh")
+    )
 
 
 def test_session_list_cache_rebuilds_on_a_committed_message(monkeypatch):
-    """A settled row must reconcile on the next request.
+    """A settled row reconciles via the background rebuild, never by blocking.
 
     The reconciliation contract (`test_webui_state_db_reconciliation.py`) says an
     external writer — the official Desktop App continuing a WebUI-origin session,
-    a CLI turn — is visible immediately, so a fingerprint move rebuilds at once.
+    a CLI turn — moves the source stamp and the cache must not keep serving the
+    old payload for the TTL. The request that notices the move returns the stale
+    payload at once and the refresh runs in a daemon thread; the next request
+    after that rebuild returns the committed rows.
     """
     key = routes._session_list_cache_key(
         active_profile="default",
@@ -312,9 +342,11 @@ def test_session_list_cache_rebuilds_on_a_committed_message(monkeypatch):
 
     diag = _StageRecorder()
     payload = routes._get_cached_session_list_payload(key=key, builder=builder, diag=diag)
-    assert payload == _session_cache_payload("four")
+    assert payload == _session_cache_payload("two"), "the stale payload is served immediately"
+    assert "session_list_cache_stale_background_rebuild" in diag.stages
+    _settle_background_rebuild(key)
+    assert routes._get_cached_session_list_payload(key=key, builder=builder) == _session_cache_payload("four")
     assert built == [1], "committed rows must not wait for the TTL"
-    assert "session_list_cache_rebuild_owner" in diag.stages
 
 
 def test_content_fingerprint_marks_a_failed_read_as_unreadable(tmp_path):
@@ -415,16 +447,21 @@ def _real_state_db_cache_env(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("mutation", ["update", "non_max_delete"])
-def test_session_list_cache_serves_a_committed_rename_or_delete_on_the_next_read(
+def test_session_list_cache_serves_a_committed_rename_or_delete_stale_then_rebuilds(
     tmp_path, monkeypatch, mutation
 ):
-    """A committed rename/delete is visible on the next request.
+    """A committed rename/delete is served stale at once, then rebuilt in background.
 
     ``_sqlite_content_fingerprint`` is ``MAX(rowid)``: an append POSITION. It does
     not move when an external writer renames a session (an UPDATE of a visible
     column) or deletes a row that is not the current maximum; the state.db
     file-stat movement is what makes the stamp move. The stamp producer and the
-    cache consumer are the real ones; only the file locations are simulated. (#8694)
+    cache consumer are the real ones; only the file locations are simulated.
+    The request that sees the moved stamp never waits for the rebuild: it serves
+    the cached payload and refreshes in a daemon thread, so the committed change
+    is visible once that rebuild has landed (#8694). The mutation is not folded
+    into the TTL either — the stale entry is served exactly while the rebuild
+    is in flight, not for a whole freshness window.
     """
     import sqlite3
 
@@ -451,8 +488,12 @@ def test_session_list_cache_serves_a_committed_rename_or_delete_on_the_next_read
     assert expected != initial, "the committed contents really did change"
 
     served = routes._get_cached_session_list_payload(key=key, builder=read)
-    assert served == expected, (
-        f"{mutation}: the cache served stale committed contents"
+    assert served == initial, (
+        f"{mutation}: the stale payload must be served immediately, never by a blocking rebuild"
+    )
+    _settle_background_rebuild(key)
+    assert routes._get_cached_session_list_payload(key=key, builder=read) == expected, (
+        f"{mutation}: the committed change must be visible once the background rebuild lands"
     )
 
 
@@ -484,10 +525,15 @@ def test_session_list_cache_never_certifies_a_build_with_a_later_stamp(
     assert len(stale["sessions"]) == 2, "the builder really read the pre-commit rows"
     assert len(expected["sessions"]) == 3, "the commit really landed after that read"
 
+    # The entry was stored under the pre-build stamp, which the mid-build commit
+    # moved. The next request therefore cannot serve it as fresh: it gets the
+    # 2-row payload immediately and the daemon rebuild supplies the committed row.
     served = routes._get_cached_session_list_payload(key=key, builder=read)
-    assert served == expected, (
-        "a commit during the build must be visible on the next request, not "
-        "certified away by a stamp read after it"
+    assert served == stale, "the un-certifiable entry is served stale, not as fresh"
+    _settle_background_rebuild(key)
+    assert routes._get_cached_session_list_payload(key=key, builder=read) == expected, (
+        "a commit during the build must be visible once the background rebuild lands, "
+        "not certified away by a stamp read after it"
     )
 
 
