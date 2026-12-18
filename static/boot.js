@@ -2128,6 +2128,147 @@ window.renderTranscript=function(container, messages, opts){
   return container;
 };
 
+// ── Voice-notes mode (local patch): a toggle switch swaps the composer for one
+// big record-and-send button; recording stop sends the clip immediately. ──
+(function(){
+  const VN_KEY='hermes-voice-notes-mode';
+  const toggle=$('btnVoiceToggle');
+  const bar=$('voiceNotesBar');
+  const recBtn=$('btnVoiceRecord');
+  const recLabel=$('voiceRecordLabel');
+  const recTimer=$('voiceRecordTimer');
+  if(!toggle||!bar||!recBtn) return;
+  const canRecord=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+  if(!canRecord){ toggle.style.display='none'; return; }
+
+  let _vnRecorder=null;
+  let _vnStream=null;
+  let _vnChunks=[];
+  let _vnTimer=null;
+  let _vnStartTs=0;
+  let _vnDiscard=false;
+
+  function _vnModeOn(){
+    try{ return localStorage.getItem(VN_KEY)==='true'; }catch(_){ return false; }
+  }
+  function _vnLabel(text){
+    if(!recLabel) return;
+    recLabel.textContent=text;
+  }
+  function _vnSetTapLabel(){ _vnLabel(t('voice_notes_tap')||'Tap to record'); }
+  function _vnFormatSec(sec){
+    const s=Math.max(0,Math.floor(sec));
+    return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  }
+  function _vnCleanup(){
+    if(_vnTimer){ clearInterval(_vnTimer); _vnTimer=null; }
+    if(_vnStream){ try{ _vnStream.getTracks().forEach(tr=>tr.stop()); }catch(_){} }
+    _vnStream=null;
+    _vnRecorder=null;
+    _vnChunks=[];
+    recBtn.classList.remove('recording');
+    if(recTimer) recTimer.textContent='';
+  }
+  function _vnStop(){
+    const rec=_vnRecorder;
+    if(!rec) return;
+    if(rec.state!=='inactive'){
+      try{ rec.stop(); }catch(_){ _vnCleanup(); _vnSetTapLabel(); }
+    }
+  }
+  function _vnFileFromBlob(blob, mime){
+    // Safari's MediaRecorder emits mp4: keep the extension inside the audio list.
+    const type=String((blob&&blob.type)||mime||'audio/webm').toLowerCase();
+    const ext=type.includes('mp4')?'m4a':(type.includes('ogg')?'ogg':'webm');
+    return new File([blob],`voice-input-${Date.now()}.${ext}`,{type:blob.type||`audio/${ext}`});
+  }
+  async function _vnSendBlob(blob, mime){
+    const file=_vnFileFromBlob(blob, mime);
+    try{
+      if(typeof S!=='undefined'&&S&&Array.isArray(S.pendingFiles)) S.pendingFiles.push(file);
+      if(typeof renderTray==='function') renderTray();
+      if(typeof send==='function') await send();
+    }catch(_){}
+  }
+  async function _vnStart(){
+    if(_micOriginNeedsSecureContext()){ showToast(t('mic_insecure_origin')); return; }
+    if(_vnRecorder) return;
+    let stream=null;
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      const preferred=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/ogg'];
+      let mime='';
+      for(const m of preferred){
+        if(typeof MediaRecorder.isTypeSupported==='function'&&MediaRecorder.isTypeSupported(m)){ mime=m; break; }
+      }
+      let rec;
+      try{ rec=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream); }
+      catch(_){ rec=new MediaRecorder(stream); }
+      _vnStream=stream;
+      _vnRecorder=rec;
+      _vnChunks=[];
+      _vnDiscard=false;
+      rec.ondataavailable=e=>{ if(e.data&&e.data.size) _vnChunks.push(e.data); };
+      rec.onerror=()=>{ _vnDiscard=true; _vnCleanup(); _vnSetTapLabel(); showToast(t('mic_error')||'Microphone error'); };
+      rec.onstop=()=>{
+        const chunksNow=_vnChunks.slice();
+        const recMime=rec.mimeType||mime||'audio/webm';
+        const discard=_vnDiscard;
+        _vnDiscard=false;
+        _vnCleanup();
+        if(discard||!chunksNow.length){ _vnSetTapLabel(); return; }
+        const blob=new Blob(chunksNow,{type:recMime});
+        if(!blob.size){ _vnSetTapLabel(); return; }
+        _vnLabel(t('voice_notes_sending')||'Sending…');
+        _vnSendBlob(blob, recMime).then(_vnSetTapLabel, _vnSetTapLabel);
+      };
+      rec.start();
+      _vnStartTs=Date.now();
+      recBtn.classList.add('recording');
+      _vnLabel(t('voice_notes_recording')||'Recording…');
+      if(recTimer) recTimer.textContent='0:00';
+      if(_vnTimer) clearInterval(_vnTimer);
+      _vnTimer=setInterval(()=>{
+        if(recTimer) recTimer.textContent=_vnFormatSec((Date.now()-_vnStartTs)/1000);
+      },500);
+    }catch(err){
+      if(stream){ try{ stream.getTracks().forEach(tr=>tr.stop()); }catch(_){} }
+      _vnCleanup();
+      _vnSetTapLabel();
+      showToast(t('mic_denied')||'Microphone access denied');
+    }
+  }
+  function _vnToggleRecord(){
+    if(_vnRecorder){ _vnStop(); return; }
+    _vnStart();
+  }
+  function _applyVoiceNotesMode(on, persist){
+    const active=!!on;
+    if(persist){
+      try{ localStorage.setItem(VN_KEY, active?'true':'false'); }catch(_){}
+    }
+    document.body.classList.toggle('voice-notes-mode', active);
+    toggle.setAttribute('aria-checked', active?'true':'false');
+    bar.hidden=!active;
+    if(!active){
+      if(_vnRecorder){ _vnDiscard=true; _vnStop(); }
+      _vnCleanup();
+      _vnSetTapLabel();
+      try{
+        document.querySelectorAll('.msg-voice-tts audio').forEach(a=>{ try{ a.pause(); a.currentTime=0; }catch(_){} });
+      }catch(_){}
+      if(typeof stopTTS==='function') stopTTS();
+    }else{
+      _vnSetTapLabel();
+      if(typeof window._voiceNotesBubblesRefresh==='function') window._voiceNotesBubblesRefresh();
+    }
+  }
+  window._applyVoiceNotesMode=_applyVoiceNotesMode;
+  toggle.onclick=()=>{ _applyVoiceNotesMode(!_vnModeOn(), true); };
+  recBtn.onclick=_vnToggleRecord;
+  _applyVoiceNotesMode(_vnModeOn(), false);
+})();
+
 // ── Turn-based voice mode (#1333) ────────────────────────────────────────
 // Chained flow: listen → send → (agent processes) → TTS response → listen again
 (function(){

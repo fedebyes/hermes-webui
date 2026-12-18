@@ -4105,6 +4105,32 @@ function _setStoredMediaPlaybackRate(rate){
   if(!MEDIA_PLAYBACK_RATES.includes(rate)) return;
   try{localStorage.setItem(MEDIA_PLAYBACK_STORAGE_KEY,String(rate));}catch(_){}
 }
+// ── Voice-note bubble speed (local patch) ──────────────────────────────────
+// One stored rate shared by sent voice notes and reply TTS bubbles.
+const VOICE_PLAYBACK_RATES=[1,1.5,2];
+const VOICE_PLAYBACK_KEY='hermes-voice-playback-rate';
+function _getVoicePlaybackRate(){
+  try{
+    const r=Number(localStorage.getItem(VOICE_PLAYBACK_KEY));
+    return VOICE_PLAYBACK_RATES.includes(r)?r:1;
+  }catch(_){return 1;}
+}
+function _setVoicePlaybackRate(rate){
+  if(!VOICE_PLAYBACK_RATES.includes(rate)) return;
+  try{localStorage.setItem(VOICE_PLAYBACK_KEY,String(rate));}catch(_){}
+}
+function _voiceSpeedLabel(rate){ return (rate===1?'1':String(rate))+'×'; }
+function _applyVoiceSpeedToChips(rate){
+  document.querySelectorAll('.attach-voice-speed').forEach(b=>{b.textContent=_voiceSpeedLabel(rate);});
+  document.querySelectorAll('.attach-voice audio, .voice-player audio').forEach(a=>{try{a.playbackRate=rate;}catch(_){}});
+}
+function _cycleVoicePlaybackRate(){
+  const i=VOICE_PLAYBACK_RATES.indexOf(_getVoicePlaybackRate());
+  const next=VOICE_PLAYBACK_RATES[(i+1)%VOICE_PLAYBACK_RATES.length];
+  _setVoicePlaybackRate(next);
+  _applyVoiceSpeedToChips(next);
+  return next;
+}
 function _syncMediaSpeedButtons(editor, rate){
   if(!editor) return;
   editor.querySelectorAll('.media-speed-btn').forEach(b=>{
@@ -4190,6 +4216,7 @@ function _mediaPlayerHtml(kind, src, name, extra=''){
       +`<button class="attach-voice-play" type="button" aria-label="Play">\u25b6</button>`
       +`<span class="attach-voice-wave" role="button" tabindex="0" aria-label="Play ${safeName}"></span>`
       +`<span class="attach-voice-dur">--:--</span>`
+      +`<button class="attach-voice-speed" type="button" aria-label="Playback speed">${_voiceSpeedLabel(_getVoicePlaybackRate())}</button>`
       +`<audio class="msg-media-player msg-media-audio" src="${safeSrc}" controls preload="metadata" title="${safeName}"></audio>`
       +`</span>`
       +`<div class="msg-media-meta"><span class="msg-media-name">${safeName}</span>${extra}</div>`
@@ -4544,6 +4571,7 @@ setTimeout(_initMediaPlaybackObserver,0);
 // The waveform rows in sent messages need the same deferred start: the consts
 // they close over are declared further down the file.
 setTimeout(_initVoicePlayerObserver,0);
+setTimeout(_initTtsBubbleObserver,0);
 
 // ── Ambient provider quota indicator (#1766) ────────────────────────────────
 let _providerQuotaLastStatus=null;
@@ -12964,6 +12992,7 @@ function speakMessage(btn){
     return;
   }
   stopTTS();
+  if(typeof _pauseOtherVoiceChips==='function') _pauseOtherVoiceChips(null);
 
   const row=btn?btn.closest('[data-raw-text]'):null;
   const text=row?row.dataset.rawText:'';
@@ -13335,6 +13364,14 @@ function stopTTS(){
 }
 
 function autoReadLastAssistant(){
+  // Voice-notes mode (local patch): the reply is spoken by its Telegram-style
+  // bubble (auto-play at the stored speed). tts_auto_read is intentionally
+  // ignored here — the mode itself is the "speak replies" switch; TTS being
+  // disabled (hermes-tts-enabled=false) is honoured by creating no bubble.
+  if(typeof document!=='undefined'&&document.body&&document.body.classList.contains('voice-notes-mode')){
+    if(typeof window._voiceNotesReplyPlay==='function') window._voiceNotesReplyPlay();
+    return;
+  }
   const engine=localStorage.getItem('hermes-tts-engine')||'browser';
   if(engine==='browser'&&!('speechSynthesis' in window)) return;
   const pref=localStorage.getItem('hermes-tts-auto-read');
@@ -28145,6 +28182,16 @@ function _wireVoiceChip(chip){
   audio.onpause=()=>setIcon(false);
   audio.onended=()=>{setIcon(false);paint(0);};
   audio.ontimeupdate=()=>{if(audio.duration)paint(audio.currentTime/audio.duration);};
+  // Speed control: only chips that carry the compact .attach-voice-speed
+  // button (sent voice notes); the composer tray chip has none.
+  const speedBtn=chip.querySelector('.attach-voice-speed');
+  if(speedBtn){
+    const cur=_getVoicePlaybackRate();
+    try{audio.playbackRate=cur;}catch(_){}
+    speedBtn.textContent=_voiceSpeedLabel(cur);
+    speedBtn.onclick=e=>{ if(e){e.preventDefault();e.stopPropagation();} _cycleVoicePlaybackRate(); };
+    audio.addEventListener('loadedmetadata',()=>{try{audio.playbackRate=_getVoicePlaybackRate();}catch(_){}});
+  }
   paint(0);
 }
 // Each render mints fresh blob URLs for the media chips; release the previous
@@ -28226,6 +28273,275 @@ function _initVoicePlayerObserver(){
   }
   _hydrateVoicePlayers(document);
 }
+// ── Telegram-style TTS reply bubbles (voice-notes mode, local patch) ────────
+// One bubble per assistant segment, rendered while body.voice-notes-mode is on.
+// Audio is synthesized once per raw text (POST /api/tts), cached by text hash,
+// and played through the same compact wave/duration/speed row as voice notes.
+const TTS_BUBBLE_CACHE_MAX=60;
+const _ttsBubbleCache=new Map();   // key -> {url, duration, peaks}
+const _ttsBubblePending=new Map(); // key -> Promise
+let _ttsBubbleScanTimer=null;
+function _ttsBubbleHash(str){
+  let h=2166136261;
+  for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); }
+  return (h>>>0).toString(16);
+}
+function _ttsBubbleTtsEnabled(){
+  try{ return localStorage.getItem('hermes-tts-enabled')!=='false'; }catch(_){ return true; }
+}
+function _ttsBubbleEngine(){
+  // A bubble needs an audio file: speechSynthesis ('browser') cannot give one,
+  // so the browser engine falls back to server edge TTS here.
+  let e='';
+  try{ e=localStorage.getItem('hermes-tts-engine')||''; }catch(_){}
+  return (e==='openai'||e==='elevenlabs'||e==='edge')?e:'edge';
+}
+function _ttsBubbleRawText(el){
+  const c=el&&el.parentElement;
+  return (c&&c.dataset&&c.dataset.rawText)||'';
+}
+function _ttsBubbleCap(text){
+  // /api/tts rejects >5000 chars: cap at a sentence/space boundary.
+  const MAX=4500;
+  const s=String(text||'');
+  if(s.length<=MAX) return s;
+  const cut=s.slice(0,MAX);
+  const m=cut.match(/^([\s\S]*[.!?…])(\s|$)/);
+  const at=m?m[1].length:0;
+  if(at>=MAX*0.5) return cut.slice(0,at);
+  const sp=cut.lastIndexOf(' ');
+  return (sp>0?cut.slice(0,sp):cut);
+}
+function _applyTtsAudio(el, entry){
+  if(!el||!entry||!entry.url) return;
+  const audio=el.querySelector('audio');
+  const wave=el.querySelector('.attach-voice-wave');
+  const dur=el.querySelector('.attach-voice-dur');
+  el.dataset.ttsUrl=entry.url;
+  el.dataset.ttsState='ready';
+  el.classList.add('is-ready');
+  el.classList.remove('is-failed');
+  if(audio){
+    if(audio.getAttribute('src')!==entry.url) audio.src=entry.url;
+    try{ audio.playbackRate=_getVoicePlaybackRate(); }catch(_){}
+  }
+  if(wave&&entry.peaks&&entry.peaks.length) wave.innerHTML=_voiceBarsHtml(entry.peaks);
+  if(dur&&entry.duration) dur.textContent=_voiceDurText(entry.duration);
+}
+function _cacheTtsBubble(key, entry){
+  if(_ttsBubbleCache.has(key)) _ttsBubbleCache.delete(key);
+  _ttsBubbleCache.set(key, entry);
+  while(_ttsBubbleCache.size>TTS_BUBBLE_CACHE_MAX){
+    const oldest=_ttsBubbleCache.keys().next().value;
+    const victim=_ttsBubbleCache.get(oldest);
+    _ttsBubbleCache.delete(oldest);
+    if(victim&&victim.url){
+      let live=false;
+      try{ live=!!document.querySelector('[data-tts-url="'+String(victim.url).replace(/"/g,'\\"')+'"]'); }catch(_){ live=true; }
+      if(!live){ try{ URL.revokeObjectURL(victim.url); }catch(_){} }
+    }
+  }
+}
+function _synthTtsBubble(el){
+  if(!el) return Promise.reject(new Error('no bubble'));
+  if(el.dataset.ttsState==='ready'&&el.dataset.ttsUrl) return Promise.resolve();
+  const key=el.dataset.ttsKey||'';
+  if(_ttsBubbleCache.has(key)){
+    _applyTtsAudio(el,_ttsBubbleCache.get(key));
+    return Promise.resolve();
+  }
+  if(_ttsBubblePending.has(key)) return _ttsBubblePending.get(key);
+  const raw=_ttsBubbleRawText(el);
+  let clean='';
+  try{ clean=(typeof _stripForTTS==='function')?_stripForTTS(raw):String(raw||'').trim(); }catch(_){ clean=String(raw||'').trim(); }
+  clean=_ttsBubbleCap(clean);
+  if(!clean) return Promise.reject(new Error('empty text'));
+  const engine=_ttsBubbleEngine();
+  const payload={text:clean, engine:engine, profile:(typeof S!=='undefined'&&S&&S.activeProfile)||'default'};
+  if(engine==='edge'){
+    const voice=localStorage.getItem('hermes-tts-voice')||'';
+    const savedRate=parseFloat(localStorage.getItem('hermes-tts-rate'));
+    const savedPitch=parseFloat(localStorage.getItem('hermes-tts-pitch'));
+    let rate='', pitch='';
+    if(!isNaN(savedRate)){const pct=Math.round((savedRate-1)*100);const sign=pct>=0?'+':'';rate=sign+pct+'%';}
+    if(!isNaN(savedPitch)){const hz=Math.round((savedPitch-1)*50);const sign=hz>=0?'+':'';pitch=sign+hz+'Hz';}
+    payload.voice=voice; payload.rate=rate; payload.pitch=pitch;
+  }
+  const job=_sendTtsRequest({
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload)
+  }).then(function(res){
+    if(!res||!res.ok) throw (res&&res.err)||new Error('TTS failed');
+    const buf=res.buf||new ArrayBuffer(0);
+    return _decodeVoicePeaks(buf.slice(0)).catch(()=>({peaks:[],duration:0})).then(function(w){
+      const blob=new Blob([buf],{type:res.type||'audio/mpeg'});
+      const url=URL.createObjectURL(blob);
+      const entry={url:url, duration:(w&&w.duration)||0, peaks:(w&&w.peaks)||[]};
+      _cacheTtsBubble(key, entry);
+      _applyTtsAudio(el, entry);
+      return entry;
+    });
+  }).catch(function(err){
+    el.dataset.ttsState='error';
+    el.classList.add('is-failed');
+    const dur=el.querySelector('.attach-voice-dur');
+    if(dur) dur.textContent='--:--';
+    throw err;
+  }).finally(function(){
+    _ttsBubblePending.delete(key);
+  });
+  _ttsBubblePending.set(key, job);
+  return job;
+}
+function _ttsBubbleHtml(key){
+  const playLabel=t('voice_notes_play')||'Play voice reply';
+  const speedLabel=t('voice_speed_aria')||'Playback speed';
+  return `<div class="msg-voice-tts attach-voice voice-player" data-tts-key="${esc(key)}" data-tts-state="idle">`
+    +`<button class="attach-voice-play" type="button" aria-label="${esc(playLabel)}">\u25b6</button>`
+    +`<span class="attach-voice-wave" role="button" tabindex="0" aria-label="${esc(playLabel)}"></span>`
+    +`<span class="attach-voice-dur">--:--</span>`
+    +`<button class="attach-voice-speed" type="button" aria-label="${esc(speedLabel)}">${_voiceSpeedLabel(_getVoicePlaybackRate())}</button>`
+    +`<audio preload="metadata"></audio>`
+    +`</div>`;
+}
+function _wireTtsBubble(el){
+  const audio=el.querySelector('audio');
+  const playBtn=el.querySelector('.attach-voice-play');
+  const wave=el.querySelector('.attach-voice-wave');
+  const speedBtn=el.querySelector('.attach-voice-speed');
+  if(!audio||!playBtn||!wave) return;
+  const bars=()=>Array.from(wave.children);
+  const paint=ratio=>{
+    const bs=bars();
+    const cut=Math.round(Math.max(0,Math.min(1,ratio||0))*bs.length);
+    bs.forEach((b,i)=>b.classList.toggle('on',i<cut));
+  };
+  const setIcon=playing=>{ playBtn.textContent=playing?'\u275a\u275a':'\u25b6'; };
+  const playNow=()=>{
+    _pauseOtherVoiceChips(el);
+    if(typeof stopTTS==='function') stopTTS();
+    try{ audio.playbackRate=_getVoicePlaybackRate(); }catch(_){}
+    const p=audio.play();
+    if(p&&p.catch)p.catch(()=>{});
+  };
+  const toggle=e=>{
+    if(e){e.preventDefault();e.stopPropagation();}
+    if(el.dataset.ttsState==='ready'&&audio.getAttribute('src')){
+      if(audio.paused) playNow(); else audio.pause();
+      return;
+    }
+    if(el.dataset.ttsState==='synth') return;
+    el.dataset.ttsState='synth';
+    el.classList.add('is-synthing');
+    _synthTtsBubble(el).then(()=>{ el.classList.remove('is-synthing'); playNow(); })
+      .catch(()=>{ el.classList.remove('is-synthing'); });
+  };
+  playBtn.onclick=toggle;
+  wave.onclick=toggle;
+  wave.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){toggle(e);}};
+  audio.onplay=()=>setIcon(true);
+  audio.onpause=()=>setIcon(false);
+  audio.onended=()=>{setIcon(false);paint(0);};
+  audio.ontimeupdate=()=>{if(audio.duration)paint(audio.currentTime/audio.duration);};
+  audio.onerror=()=>{ el.classList.add('is-failed'); el.dataset.ttsState='error'; };
+  if(speedBtn){
+    const cur=_getVoicePlaybackRate();
+    speedBtn.textContent=_voiceSpeedLabel(cur);
+    speedBtn.onclick=e=>{ if(e){e.preventDefault();e.stopPropagation();} _cycleVoicePlaybackRate(); };
+  }
+  paint(0);
+}
+function _ensureTtsBubble(container){
+  if(!container||!container.classList||typeof container.dataset==='undefined') return null;
+  if(container.classList.contains('assistant-segment-worklog-source')||container.classList.contains('assistant-segment-anchor')) return null;
+  const raw=String(container.dataset.rawText||'');
+  if(!raw.trim()) return null;
+  const key=_ttsBubbleHash(raw.trim());
+  const kids=Array.from(container.children||[]);
+  const existing=kids.find(c=>c.classList&&c.classList.contains('msg-voice-tts'));
+  if(existing){
+    if(existing.dataset.ttsKey===key){
+      if(!existing._ttsWired){ _wireTtsBubble(existing); existing._ttsWired=true; }
+      return existing;
+    }
+    try{ const a=existing.querySelector('audio'); if(a) a.pause(); }catch(_){}
+    existing.remove();
+  }
+  const holder=document.createElement('div');
+  holder.innerHTML=_ttsBubbleHtml(key);
+  const node=holder.firstElementChild;
+  if(!node) return null;
+  const foot=Array.from(container.children||[]).find(c=>c.classList&&c.classList.contains('msg-foot'))||null;
+  container.insertBefore(node, foot);
+  _wireTtsBubble(node);
+  node._ttsWired=true;
+  if(_ttsBubbleCache.has(key)) _applyTtsAudio(node, _ttsBubbleCache.get(key));
+  return node;
+}
+function _ensureTtsBubbles(root){
+  if(!document.body||!document.body.classList.contains('voice-notes-mode')) return;
+  if(!_ttsBubbleTtsEnabled()) return;
+  if(typeof S!=='undefined'&&S&&S.busy) return;
+  const scope=(root&&root.querySelectorAll)?root:document;
+  const rows=scope.querySelectorAll('.assistant-segment[data-raw-text], .msg-row[data-role="assistant"][data-raw-text]');
+  for(const row of rows) _ensureTtsBubble(row);
+}
+function _initTtsBubbleObserver(){
+  if(!document.body||window._ttsBubbleObserver) return;
+  if(!_ttsBubbleScanTimer) _ttsBubbleScanTimer=null;
+  window._ttsBubbleObserver=new MutationObserver(recs=>{
+    if(!document.body.classList.contains('voice-notes-mode')) return;
+    for(const rec of recs){
+      for(const node of rec.addedNodes||[]){
+        if(!node||node.nodeType!==1) continue;
+        if(node.classList&&node.classList.contains('msg-voice-tts')) continue;
+        if(_ttsBubbleScanTimer) continue;
+        _ttsBubbleScanTimer=setTimeout(()=>{ _ttsBubbleScanTimer=null; try{_ensureTtsBubbles(document);}catch(_){} },150);
+        return;
+      }
+    }
+  });
+  window._ttsBubbleObserver.observe(document.body,{childList:true,subtree:true});
+}
+window._voiceNotesBubblesRefresh=function(){
+  if(!document.body||!document.body.classList.contains('voice-notes-mode')) return;
+  _ensureTtsBubbles(document);
+};
+window._voiceNotesReplyPlay=function(){
+  if(!document.body||!document.body.classList.contains('voice-notes-mode')) return false;
+  if(!_ttsBubbleTtsEnabled()) return false;
+  const rows=document.querySelectorAll('.assistant-segment[data-raw-text], .msg-row[data-role="assistant"][data-raw-text]');
+  let last=null;
+  for(let i=rows.length-1;i>=0;i--){
+    const r=rows[i];
+    if(r.classList.contains('assistant-segment-worklog-source')||r.classList.contains('assistant-segment-anchor')) continue;
+    if(!String(r.dataset.rawText||'').trim()) continue;
+    last=r; break;
+  }
+  if(!last) return false;
+  const el=_ensureTtsBubble(last);
+  if(!el) return false;
+  const playIt=()=>{
+    const audio=el.querySelector('audio');
+    if(!audio) return;
+    _pauseOtherVoiceChips(el);
+    if(typeof stopTTS==='function') stopTTS();
+    try{ audio.playbackRate=_getVoicePlaybackRate(); }catch(_){}
+    const p=audio.play();
+    if(p&&p.catch)p.catch(()=>{});
+  };
+  if(el.dataset.ttsState==='ready'&&el.querySelector('audio')&&el.querySelector('audio').getAttribute('src')){
+    playIt();
+  }else{
+    el.dataset.ttsState='synth';
+    el.classList.add('is-synthing');
+    _synthTtsBubble(el).then(()=>{ el.classList.remove('is-synthing'); playIt(); })
+      .catch(()=>{ el.classList.remove('is-synthing'); });
+  }
+  setTimeout(()=>{ try{ if(document.body&&document.body.classList.contains('voice-notes-mode')) _ensureTtsBubbles(document); }catch(_){} },400);
+  return true;
+};
 function _voiceChipHtml(f, blobUrl){
   _requestVoiceWave(f);
   const w=f._wave;
