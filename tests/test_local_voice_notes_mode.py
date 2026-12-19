@@ -155,12 +155,6 @@ def test_boot_attaches_on_stop_and_never_sends_implicitly():
     assert "updateSendBtn()" in boot
 
 
-def test_phone_quota_pill_stacks_label_over_percent():
-    css = _src("style.css")
-    assert ".composer-footer .provider-quota-chip{box-sizing:border-box;flex-direction:column;" in css
-    assert ".composer-footer .provider-quota-chip-dot{display:none;}" in css
-
-
 def test_phone_more_chevron_toggles_secondary_chips():
     html = _src("index.html")
     css = _src("style.css")
@@ -174,11 +168,11 @@ def test_phone_more_chevron_toggles_secondary_chips():
     assert "footer.classList.toggle('cf-more-open')" in boot
 
 
-def test_phone_peak_pill_stacks_go_over_percent_and_gap_zero():
+def test_phone_peak_pill_is_the_original_chip_and_gap_zero():
     css = _src("style.css")
-    assert ".composer-right .ps-chip{box-sizing:border-box;flex-direction:column;" in css
-    assert ".composer-right .ps-chip .ps-go{display:inline-block;max-width:28px;" in css
-    assert ".composer-right .ps-chip .ps-dot{display:inline-block;width:5px;" in css
+    # The peak-spend chip keeps the extension's own horizontal pill styling.
+    assert ".composer-right .ps-chip{" not in css
+    assert ".composer-right .ps-chip .ps-go{" not in css
     assert ".composer-footer .composer-left{gap:0!important;}" in css
     # The context pie button must stay visible when the row is collapsed; model
     # chip and voice toggle live behind the more-chevron.

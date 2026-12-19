@@ -3513,10 +3513,6 @@
     .composer-left{flex:1 1 auto;width:auto;flex-wrap:nowrap;align-items:center;gap:0;overflow-x:auto;overflow-y:hidden;max-height:none;row-gap:0;-webkit-overflow-scrolling:touch;}
     /* Beats composer-tight's `.composer-footer .composer-left{gap:0 4px}` (loads after boot). */
     .composer-footer .composer-left{gap:0!important;}
-    /* Phone: peak-spend pill stacks "Go" over its percent in one narrow slot. */
-    .composer-right .ps-chip{box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:38px;width:38px;min-width:38px;max-width:38px;padding:1px 0;border-radius:10px;font-size:9.5px;line-height:1.05;white-space:normal;text-align:center;}
-    .composer-right .ps-chip .ps-dot{display:inline-block;width:5px;height:5px;min-width:5px;flex:0 0 auto;}
-    .composer-right .ps-chip .ps-go{display:inline-block;max-width:28px;font-size:9.5px;line-height:1.05;white-space:normal;text-align:center;}
     /* One thin border on phones: no 3px focus ring doubling the composer edge. */
     .composer-box:focus-within{box-shadow:none;}
     .composer-left > *{flex-shrink:0;}
@@ -3549,15 +3545,11 @@
     .composer-footer:not(.cf-more-open) .composer-left > .composer-ws-wrap,
     .composer-footer:not(.cf-more-open) #btnVoiceToggle,
     .composer-footer:not(.cf-more-open) .provider-quota-chip{display:none!important;}
-    .composer-more-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;padding:0;}
+    .composer-more-btn{box-sizing:border-box;position:sticky;right:0;background:var(--input-bg);display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;padding:0;z-index:1;}
     .composer-more-btn svg{transition:transform .15s ease;}
     .composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}
     #btnSavedPrompts,.saved-prompts-popup{display:none!important;}
     .composer-mobile-config-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;flex-shrink:0;}
-    /* Phone: the quota pill stacks "Go" over "62%" to free horizontal space. */
-    .composer-footer .provider-quota-chip{box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:44px;max-width:54px;padding:4px 6px;border-radius:12px;font-size:10px;line-height:1.05;white-space:normal;text-align:center;}
-    .composer-footer .provider-quota-chip-dot{display:none;}
-    .composer-footer .provider-quota-chip-label{white-space:normal;overflow:hidden;text-overflow:clip;line-height:1.05;}
     .composer-mobile-config-panel.open{display:flex;}
     .composer-mobile-config-action{box-sizing:border-box;flex:1 1 0;min-height:44px;min-width:0;background:var(--input-bg);border-color:var(--border);}
     .composer-mobile-context-action{flex:1 0 100%;}
