@@ -11887,7 +11887,16 @@ function getComposerPrimaryAction(){
   if(locked) return 'disabled';
   const compressionRunning=typeof isCompressionUiRunning==='function'&&isCompressionUiRunning();
   const isBusy=!!S.busy||compressionRunning;
-  if(!isBusy) return hasContent?'send':'disabled';
+  // Voice-notes mode (local patch): the primary button IS the recorder when
+  // there is nothing to send — mic while idle, stop square while recording.
+  // Once a clip or text is pending the normal send arrow comes back.
+  const _vnBody=(typeof document!=='undefined'&&document.body)?document.body:null;
+  if(_vnBody&&_vnBody.classList.contains('voice-notes-recording')) return 'recordStop';
+  if(!isBusy){
+    if(hasContent) return 'send';
+    if(_vnBody&&_vnBody.classList.contains('voice-notes-mode')&&typeof window._voiceNotesToggleRecord==='function') return 'record';
+    return 'disabled';
+  }
   if(!hasContent){
     if(S.activeStreamId&&typeof cancelStream==='function') return 'stop';
     if(compressionRunning) return 'queue';
@@ -11952,6 +11961,8 @@ function _setComposerPrimaryButtonIcon(btn,action){
     interrupt:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/></svg>',
     steer:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></svg>',
     stop:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg>',
+    record:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="1" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+    recordStop:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     disabled:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>'
   };
   const next=icons[action]||icons.send;
@@ -11992,6 +12003,7 @@ function updateSendBtn(){
   btn.classList.toggle('queue',action==='queue');
   btn.classList.toggle('interrupt',action==='interrupt');
   btn.classList.toggle('steer',action==='steer');
+  btn.classList.toggle('recording',action==='recordStop');
   const _tt=(key,fb)=>{if(typeof t!=='function')return fb;const val=t(key);return val===key?fb:(val||fb);};
   let _btnTitle;
   if(action==='disabled'){
@@ -12004,6 +12016,9 @@ function updateSendBtn(){
   }else{
     const _tmap={send:'Send message',queue:'Queue message',interrupt:'Interrupt and send',steer:'Steer current response',stop:'Stop generation'};
     _btnTitle=_tt('composer_'+action,_tmap[action]||'Send message');
+    // Voice-notes mode primary button (local patch): reuse existing locale keys.
+    if(action==='record') _btnTitle=_tt('voice_notes_tap','Tap to record');
+    if(action==='recordStop') _btnTitle=_tt('voice_recording_active','Stop recording');
   }
   btn.title=_btnTitle;
   btn.setAttribute('aria-label',_btnTitle);
@@ -12022,6 +12037,13 @@ function updateSendBtn(){
 }
 
 async function handleComposerPrimaryAction(){
+  if(typeof getComposerPrimaryAction==='function'){
+    const _pa=getComposerPrimaryAction();
+    if(_pa==='record'||_pa==='recordStop'){
+      if(typeof window._voiceNotesToggleRecord==='function') window._voiceNotesToggleRecord();
+      return;
+    }
+  }
   if(window._micActive){
     window._micPendingSend=true;
     _stopMic();

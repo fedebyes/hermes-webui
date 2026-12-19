@@ -2128,18 +2128,16 @@ window.renderTranscript=function(container, messages, opts){
   return container;
 };
 
-// ── Voice-notes mode (local patch): a compact icon toggle swaps the composer
-// for one recorder button; stopping a recording ATTACHES the clip to the tray
-// (play it, add text, then Send — never an implicit send on stop). ──
+// ── Voice-notes mode (local patch): a compact icon toggle (left, right after
+// Attach) turns the primary Send button into a microphone; stopping a
+// recording ATTACHES the clip to the tray (play it, add text, then Send —
+// never an implicit send on stop). ──
 (function(){
   const VN_KEY='hermes-voice-notes-mode';
   const toggle=$('btnVoiceToggle');
-  const bar=$('voiceNotesBar');
-  const recBtn=$('btnVoiceRecord');
-  const recLabel=$('voiceRecordLabel');
+  const recStatus=$('voiceNotesRecStatus');
   const recTimer=$('voiceRecordTimer');
-  if(!toggle||!bar||!recBtn) return;
-  const REC_IDLE_LABEL=recBtn.getAttribute('aria-label')||'Record voice note';
+  if(!toggle) return;
   const canRecord=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
   if(!canRecord){ toggle.style.display='none'; return; }
 
@@ -2153,14 +2151,12 @@ window.renderTranscript=function(container, messages, opts){
   function _vnModeOn(){
     try{ return localStorage.getItem(VN_KEY)==='true'; }catch(_){ return false; }
   }
-  function _vnLabel(text){
-    if(!recLabel) return;
-    recLabel.textContent=text;
-  }
-  function _vnSetTapLabel(){ _vnLabel(t('voice_notes_tap')||'Tap to record'); }
   function _vnFormatSec(sec){
     const s=Math.max(0,Math.floor(sec));
     return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  }
+  function _vnRefreshPrimary(){
+    if(typeof updateSendBtn==='function'){ try{ updateSendBtn(); }catch(_){} }
   }
   function _vnCleanup(){
     if(_vnTimer){ clearInterval(_vnTimer); _vnTimer=null; }
@@ -2168,18 +2164,16 @@ window.renderTranscript=function(container, messages, opts){
     _vnStream=null;
     _vnRecorder=null;
     _vnChunks=[];
-    recBtn.classList.remove('recording');
-    recBtn.setAttribute('aria-label', REC_IDLE_LABEL);
-    recBtn.title=REC_IDLE_LABEL;
-    bar.classList.remove('recording');
     document.body.classList.remove('voice-notes-recording');
+    if(recStatus) recStatus.hidden=true;
     if(recTimer) recTimer.textContent='';
+    _vnRefreshPrimary();
   }
   function _vnStop(){
     const rec=_vnRecorder;
     if(!rec) return;
     if(rec.state!=='inactive'){
-      try{ rec.stop(); }catch(_){ _vnCleanup(); _vnSetTapLabel(); }
+      try{ rec.stop(); }catch(_){ _vnCleanup(); }
     }
   }
   function _vnFileFromBlob(blob, mime){
@@ -2219,36 +2213,31 @@ window.renderTranscript=function(container, messages, opts){
       _vnChunks=[];
       _vnDiscard=false;
       rec.ondataavailable=e=>{ if(e.data&&e.data.size) _vnChunks.push(e.data); };
-      rec.onerror=()=>{ _vnDiscard=true; _vnCleanup(); _vnSetTapLabel(); showToast(t('mic_error')||'Microphone error'); };
+      rec.onerror=()=>{ _vnDiscard=true; _vnCleanup(); showToast(t('mic_error')||'Microphone error'); };
       rec.onstop=()=>{
         const chunksNow=_vnChunks.slice();
         const recMime=rec.mimeType||mime||'audio/webm';
         const discard=_vnDiscard;
         _vnDiscard=false;
         _vnCleanup();
-        if(discard||!chunksNow.length){ _vnSetTapLabel(); return; }
+        if(discard||!chunksNow.length) return;
         const blob=new Blob(chunksNow,{type:recMime});
-        if(!blob.size){ _vnSetTapLabel(); return; }
+        if(!blob.size) return;
         _vnAttachBlob(blob, recMime);
-        _vnSetTapLabel();
       };
       rec.start();
       _vnStartTs=Date.now();
-      recBtn.classList.add('recording');
-      recBtn.setAttribute('aria-label', t('voice_recording_active')||'Stop recording');
-      recBtn.title=t('voice_recording_active')||'Stop recording';
-      bar.classList.add('recording');
       document.body.classList.add('voice-notes-recording');
-      _vnLabel(t('voice_notes_recording')||'Recording…');
+      if(recStatus) recStatus.hidden=false;
       if(recTimer) recTimer.textContent='0:00';
       if(_vnTimer) clearInterval(_vnTimer);
       _vnTimer=setInterval(()=>{
         if(recTimer) recTimer.textContent=_vnFormatSec((Date.now()-_vnStartTs)/1000);
       },500);
+      _vnRefreshPrimary();
     }catch(err){
       if(stream){ try{ stream.getTracks().forEach(tr=>tr.stop()); }catch(_){} }
       _vnCleanup();
-      _vnSetTapLabel();
       showToast(t('mic_denied')||'Microphone access denied');
     }
   }
@@ -2256,6 +2245,7 @@ window.renderTranscript=function(container, messages, opts){
     if(_vnRecorder){ _vnStop(); return; }
     _vnStart();
   }
+  window._voiceNotesToggleRecord=_vnToggleRecord;
   function _applyVoiceNotesMode(on, persist){
     const active=!!on;
     if(persist){
@@ -2263,23 +2253,20 @@ window.renderTranscript=function(container, messages, opts){
     }
     document.body.classList.toggle('voice-notes-mode', active);
     toggle.setAttribute('aria-checked', active?'true':'false');
-    bar.hidden=!active;
     if(!active){
       if(_vnRecorder){ _vnDiscard=true; _vnStop(); }
       _vnCleanup();
-      _vnSetTapLabel();
       try{
         document.querySelectorAll('.msg-voice-tts audio').forEach(a=>{ try{ a.pause(); a.currentTime=0; }catch(_){} });
       }catch(_){}
       if(typeof stopTTS==='function') stopTTS();
-    }else{
-      _vnSetTapLabel();
-      if(typeof window._voiceNotesBubblesRefresh==='function') window._voiceNotesBubblesRefresh();
+    }else if(typeof window._voiceNotesBubblesRefresh==='function'){
+      window._voiceNotesBubblesRefresh();
     }
+    _vnRefreshPrimary();
   }
   window._applyVoiceNotesMode=_applyVoiceNotesMode;
   toggle.onclick=()=>{ _applyVoiceNotesMode(!_vnModeOn(), true); };
-  recBtn.onclick=_vnToggleRecord;
   _applyVoiceNotesMode(_vnModeOn(), false);
 })();
 

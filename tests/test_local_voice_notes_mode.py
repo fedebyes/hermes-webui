@@ -1,9 +1,9 @@
 """Local patch guard: voice-notes mode toggle + Telegram-style voice bubbles with speed.
 
 Structural assertions only (this repo's idiom): the markup the boot code depends on, the
-CSS that swaps the composer interface, the ui.js hooks that add the reply bubble and the
-speed control, the boot recorder's attach-on-stop contract (never an implicit send), and
-i18n parity for the keys the feature uses.
+CSS that styles the recording state, the ui.js hooks that turn the primary button into the
+recorder, the boot recorder's attach-on-stop contract (never an implicit send), and i18n
+parity for the keys the feature uses.
 """
 from pathlib import Path
 
@@ -17,7 +17,7 @@ I18N_KEYS = (
     "voice_notes_sending",
     "voice_notes_play",
     "voice_speed_aria",
-    # reused by the recorder bar: stop-button label and the "attached, press Send" toast
+    # reused by the recorder strip: stop-button label and the "attached, press Send" toast
     "voice_recording_active",
     "voice_raw_attached",
 )
@@ -27,50 +27,71 @@ def _src(name: str) -> str:
     return (ROOT / "static" / name).read_text(encoding="utf-8")
 
 
-def test_markup_has_compact_toggle_and_voice_bar():
+def test_markup_has_toggle_after_attach_and_recording_strip():
     html = _src("index.html")
     assert 'id="btnVoiceToggle"' in html and 'role="switch"' in html
-    # The toggle sits in the footer's right group (always visible, never inside
-    # the horizontally scrolling .composer-left strip) and is a plain composer
-    # icon button — no pill, no track, no text label.
-    right = html.index('<div class="composer-right">')
+    # The activation toggle lives in the left toolbar right after Attach (not in
+    # composer-right and not inside a separate voice bar).
+    attach = html.index('id="btnAttach"')
     toggle = html.index('id="btnVoiceToggle"')
-    send = html.index('id="btnSend"')
-    assert right < toggle < send
+    prompts = html.index('id="btnSavedPrompts"')
+    assert attach < toggle < prompts
+    right = html.index('<div class="composer-right">')
+    assert toggle < right
     toggle_tag = html[html.rindex("<button", 0, toggle):html.index(">", toggle)]
     assert "icon-btn" in toggle_tag and "voice-notes-toggle" in toggle_tag
     assert 'class="voice-toggle-track"' not in html
     assert 'class="voice-toggle-label"' not in html
-    assert 'id="voiceNotesBar"' in html and 'id="btnVoiceRecord"' in html
-    # The bar is a flex item of the footer row (no extra vertical row above it).
-    assert html.index('<div class="composer-footer">') < html.index('id="voiceNotesBar"') < html.index('<div class="composer-left">')
-    # Recording state has its own glyphs: mic idle, stop square while recording.
+    # No separate record button / voice bar: the Send button stays the primary
+    # control and ui.js makes it the microphone while in voice-notes mode.
+    assert 'id="voiceNotesBar"' not in html and 'id="btnVoiceRecord"' not in html
+    assert 'id="btnSend"' in html
+    # Recording feedback is a compact strip above the textarea (like mic-status).
+    assert 'id="voiceNotesRecStatus"' in html
     assert 'id="voiceRecordLabel"' in html and 'id="voiceRecordTimer"' in html
-    assert 'class="vr-icon-mic"' in html and 'class="vr-icon-stop"' in html
-    assert 'class="voice-record-dot"' in html
+    assert 'data-i18n="voice_notes_recording"' in html
 
 
-def test_css_swaps_the_composer_interface_and_styles_bubbles():
+def test_css_styles_recording_state_and_bubbles():
     css = _src("style.css")
     for needle in (
-        "body.voice-notes-mode #voiceNotesBar{display:flex;}",
-        ".voice-record-btn{",
         '.voice-notes-toggle[aria-checked="true"]{color:var(--accent);',
-        ".voice-record-btn.recording .vr-icon-stop{display:block;}",
-        ".voice-notes-bar.recording .voice-record-dot{display:inline-block;}",
+        ".send-btn.recording{",
+        ".voice-notes-rec-status[hidden]{display:none;}",
         "body.voice-notes-recording .composer-box{",
         ".attach-voice-speed{",
         ".msg-voice-tts{",
         "body:not(.voice-notes-mode) .msg-voice-tts{display:none;}",
     ):
         assert needle in css, needle
-    # The old labelled pill is gone.
-    assert ".voice-toggle-switch" not in css
+    # The full-composer takeover is gone: voice mode only changes the primary
+    # button, the toolbar stays as is.
+    assert ".voice-record-btn" not in css
+    assert "body.voice-notes-mode .composer-left{display:none" not in css
     # Text input and the send button stay usable in voice mode.
     assert "body.voice-notes-mode #msg{display:none" not in css
     assert "body.voice-notes-mode .composer-right{display:none" not in css
-    # Phone layout: the record button keeps a 44 px touch target.
-    assert "@media (max-width:640px){\n  .voice-record-btn{width:44px;height:44px;" in css
+
+
+def test_ui_primary_button_becomes_recorder_only_when_nothing_to_send():
+    ui = _src("ui.js")
+    idx = ui.index("function getComposerPrimaryAction(){")
+    body = ui[idx:ui.index("function _applyBusyComposerPlaceholder()", idx)]
+    assert "voice-notes-recording" in body and "return 'recordStop'" in body
+    assert "voice-notes-mode" in body and "return 'record'" in body
+    assert "window._voiceNotesToggleRecord" in body
+    # A pending clip/text keeps the send arrow: record only when idle and empty.
+    assert body.index("if(hasContent) return 'send';") < body.index("return 'record';")
+    icons_idx = ui.index("function _setComposerPrimaryButtonIcon(btn,action){")
+    icons = ui[icons_idx:icons_idx + 3000]
+    assert "record:" in icons and "recordStop:" in icons
+    handle_idx = ui.index("async function handleComposerPrimaryAction(){")
+    handle = ui[handle_idx:handle_idx + 900]
+    assert "_voiceNotesToggleRecord" in handle
+    assert "_pa==='record'||_pa==='recordStop'" in handle
+    send_idx = ui.index("function updateSendBtn(){")
+    send = ui[send_idx:send_idx + 3000]
+    assert "btn.classList.toggle('recording',action==='recordStop');" in send
 
 
 def test_ui_speed_constants_and_cycle_wired_into_voice_chip():
@@ -112,6 +133,7 @@ def test_boot_attaches_on_stop_and_never_sends_implicitly():
     assert "hermes-voice-notes-mode" in boot
     assert "function _applyVoiceNotesMode(on, persist){" in boot
     assert "window._applyVoiceNotesMode=_applyVoiceNotesMode;" in boot
+    assert "window._voiceNotesToggleRecord=_vnToggleRecord;" in boot
     # The old send-on-stop helper is gone: a finished recording is an attachment,
     # not a queued message. The user listens (or removes), then presses Send.
     assert "_vnSendBlob" not in boot
@@ -122,13 +144,14 @@ def test_boot_attaches_on_stop_and_never_sends_implicitly():
     assert "voice_raw_attached" in attach_body
     assert "send(" not in attach_body
     idx = boot.index("rec.onstop=()=>{")
-    body = boot[idx:idx + 1600]
+    body = boot[idx:idx + 900]
     assert "_vnAttachBlob(blob, recMime)" in body
-    # Recording state is set on start and cleaned up afterwards.
+    # Recording state is set on start and cleaned up afterwards; the primary
+    # button is refreshed so it renders the stop square while recording.
     assert "document.body.classList.add('voice-notes-recording')" in boot
-    assert "bar.classList.add('recording')" in boot
     assert "document.body.classList.remove('voice-notes-recording')" in boot
-    assert "voice_recording_active" in boot
+    assert "recStatus.hidden=false" in boot and "recStatus.hidden=true" in boot
+    assert "updateSendBtn()" in boot
 
 
 def test_i18n_keys_parity_in_every_locale():

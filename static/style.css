@@ -8010,30 +8010,16 @@ html[data-conversation-outline="enabled"] #outlineToggleBtn:not([hidden]){displa
 .settings-field-highlight { animation: settings-field-pulse 1.6s ease-out; }
 @keyframes settings-field-pulse { 0% { box-shadow: 0 0 0 0 var(--focus-ring); } 35% { box-shadow: 0 0 0 4px var(--focus-ring); } 100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); } }
 
-/* ── Voice notes mode (local patch): compact toggle, visible record state, TTS reply bubbles ── */
+/* ── Voice notes mode (local patch): compact toggle after Attach, the Send
+   button doubles as mic/stop, recording strip + TTS reply bubbles ── */
 .voice-notes-toggle{flex-shrink:0;}
 .voice-notes-toggle[aria-checked="true"]{color:var(--accent);opacity:1;background:var(--accent-bg-strong);}
 .voice-notes-toggle[aria-checked="true"]:hover{color:var(--accent);background:var(--accent-bg-strong);}
-.voice-notes-bar{display:none;align-items:center;gap:8px;min-width:0;flex:1 1 auto;padding:0 4px;}
-body.voice-notes-mode .composer-left{display:none!important;}
-body.voice-notes-mode .composer-mobile-config-panel{display:none;}
-body.voice-notes-mode #voiceNotesBar{display:flex;}
-.voice-record-btn{width:40px;height:40px;border-radius:50%;border:none;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;box-shadow:0 2px 10px rgba(0,0,0,.22);transition:transform .12s ease,background .15s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
-.voice-record-btn svg{width:20px;height:20px;}
-.voice-record-btn:hover{filter:brightness(1.08);}
-.voice-record-btn:active{transform:scale(.96);}
-.voice-record-btn .vr-icon-stop{display:none;}
-.voice-record-btn.recording{background:var(--error);animation:voice-record-pulse 1.2s ease-in-out infinite;}
-.voice-record-btn.recording .vr-icon-mic{display:none;}
-.voice-record-btn.recording .vr-icon-stop{display:block;}
+.send-btn.recording{background:var(--error);box-shadow:0 2px 10px rgba(0,0,0,.18);animation:voice-record-pulse 1.2s ease-in-out infinite;}
 @keyframes voice-record-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,83,80,.45);}50%{box-shadow:0 0 0 8px rgba(239,83,80,0);}}
-.voice-record-dot{display:none;width:9px;height:9px;border-radius:50%;background:var(--error);flex-shrink:0;animation:voice-record-blink 1s ease-in-out infinite;}
-.voice-notes-bar.recording .voice-record-dot{display:inline-block;}
-@keyframes voice-record-blink{0%,100%{opacity:1;}50%{opacity:.25;}}
-.voice-record-label{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
-.voice-notes-bar.recording .voice-record-label{color:var(--error);font-weight:600;}
-.voice-record-timer{font-size:12px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;}
-.voice-notes-bar.recording .voice-record-timer{color:var(--error);font-weight:600;}
+.voice-notes-rec-status[hidden]{display:none;}
+.voice-notes-rec-status .voice-record-label{font-weight:600;}
+.voice-notes-rec-status .voice-record-timer{color:var(--error);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;}
 body.voice-notes-recording .composer-box{border-color:var(--error);box-shadow:0 0 0 2px color-mix(in srgb,var(--error) 32%,transparent);}
 .attach-voice-speed{background:none;border:none;color:var(--muted);font-size:10px;font-weight:600;line-height:1;padding:6px 4px;border-radius:6px;cursor:pointer;flex-shrink:0;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;}
 .attach-voice-speed:hover{color:var(--accent);}
@@ -8044,6 +8030,5 @@ body.voice-notes-recording .composer-box{border-color:var(--error);box-shadow:0 
 .msg-voice-tts.is-synthing .attach-voice-dur{opacity:.5;}
 body:not(.voice-notes-mode) .msg-voice-tts{display:none;}
 @media (max-width:640px){
-  .voice-record-btn{width:44px;height:44px;box-shadow:0 2px 8px rgba(0,0,0,.22);}
-  .voice-record-label{font-size:11px;}
+  .voice-notes-rec-status{font-size:11px;}
 }
