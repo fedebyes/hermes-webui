@@ -43,6 +43,9 @@ def test_css_swaps_the_composer_interface_and_styles_bubbles():
     # Text input and the send button stay usable in voice mode.
     assert "body.voice-notes-mode #msg{display:none" not in css
     assert "body.voice-notes-mode .composer-right{display:none" not in css
+    # Phone layout: compact horizontal bar and icon-only switch label.
+    assert "@media (max-width:640px){\n  .voice-notes-bar{flex-direction:row;" in css
+    assert ".voice-toggle-label{display:none;}" in css
 
 
 def test_ui_speed_constants_and_cycle_wired_into_voice_chip():

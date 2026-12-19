@@ -8039,3 +8039,12 @@ body.voice-notes-mode #voiceNotesBar{display:flex;}
 .msg-voice-tts.is-synthing .attach-voice-dur{opacity:.5;}
 body:not(.voice-notes-mode) .msg-voice-tts{display:none;}
 @media (pointer:coarse){.voice-toggle-switch{min-width:44px;min-height:44px;justify-content:center;}}
+@media (max-width:640px){
+  .voice-notes-bar{flex-direction:row;gap:10px;padding:2px 10px 2px;}
+  .voice-record-btn{width:44px;height:44px;box-shadow:0 2px 8px rgba(0,0,0,.22);}
+  .voice-record-btn svg{width:22px;height:22px;}
+  .voice-record-label{font-size:11px;}
+  .voice-record-timer{min-height:0;}
+  .voice-toggle-label{display:none;}
+  .voice-toggle-switch{padding:4px;min-width:0;}
+}
