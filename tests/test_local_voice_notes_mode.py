@@ -172,6 +172,14 @@ def test_phone_more_chevron_opens_secondary_chips_popup():
     assert ".composer-footer.cf-more-open .composer-more-popup{display:flex;position:absolute;" in css
     assert "footer.classList.add('cf-more-open')" in boot
     assert "composerMorePopup" in boot
+    # The popup is a dock of glyphs: labels stay hidden there too (the label text
+    # remains in the DOM for aria/tooltip, same as the footer row).
+    popup_idx = css.index(".composer-footer.cf-more-open .composer-more-popup")
+    popup_css = css[popup_idx:css.index(".composer-more-btn svg{transition", popup_idx)]
+    assert ".composer-more-popup .composer-model-label" in popup_css
+    assert ".composer-more-popup .composer-toolsets-label{display:none!important;}" in popup_css
+    assert "display:inline!important;" not in popup_css
+    assert ".composer-more-popup .composer-workspace-chip{display:none!important;}" in popup_css
 
 
 def test_phone_peak_pill_is_the_original_chip_and_gap_zero():

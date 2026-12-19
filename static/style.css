@@ -3555,8 +3555,11 @@
     .composer-more-btn:hover{background:var(--hover-bg);}
     .composer-more-popup{display:none;}
     .composer-footer.cf-more-open .composer-more-popup{display:flex;position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:180;padding:8px;gap:8px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border2);border-radius:12px;box-shadow:0 -6px 28px rgba(0,0,0,.35);}
-    /* Inside the popup the controls show their labels again (the footer row
-       keeps them icon-only). */
+    /* The popup is a dock of glyphs, not a menu of sentences: the chips keep
+       their icon (and the chevron, which says "this opens something") and the
+       label text stays in the DOM for aria/tooltip, exactly like the footer
+       row. The workspace chip has no glyph of its own — label + chevron only —
+       so it stays out; #btnWorkspacePanelToggle beside it is the folder icon. */
     .composer-more-popup .composer-profile-wrap,
     .composer-more-popup .composer-ws-wrap,
     .composer-more-popup .composer-model-wrap,
@@ -3565,18 +3568,19 @@
     .composer-more-popup .composer-profile-label,
     .composer-more-popup .composer-model-label,
     .composer-more-popup .composer-reasoning-label,
-    .composer-more-popup .composer-workspace-label{display:inline!important;}
+    .composer-more-popup .composer-workspace-label,
+    .composer-more-popup .composer-toolsets-label{display:none!important;}
     .composer-more-popup .composer-profile-chevron,
     .composer-more-popup .composer-model-chevron,
     .composer-more-popup .composer-reasoning-chevron,
-    .composer-more-popup .composer-workspace-chevron{display:inline-flex;}
+    .composer-more-popup .composer-toolsets-chevron{display:inline-flex;}
     .composer-more-popup .composer-profile-chip,
     .composer-more-popup .composer-model-chip,
     .composer-more-popup .composer-reasoning-chip,
-    .composer-more-popup .composer-toolsets-chip{box-sizing:border-box;width:auto;max-width:none;min-width:0;height:40px;min-height:40px;padding:0 10px;gap:6px;font-size:12px;}
+    .composer-more-popup .composer-toolsets-chip{box-sizing:border-box;width:auto;max-width:none;min-width:44px;height:44px;min-height:44px;padding:0 8px;justify-content:center;gap:2px;font-size:12px;}
     .composer-more-popup .composer-workspace-group{box-sizing:border-box;width:auto;max-width:none;flex:0 0 auto;border-radius:999px;background:transparent;border:none;overflow:visible;}
-    .composer-more-popup .composer-workspace-chip{display:inline-flex!important;box-sizing:border-box;width:auto;height:40px;min-height:40px;padding:0 10px;gap:6px;font-size:12px;}
-    .composer-more-popup .composer-workspace-files-btn{width:36px;min-width:36px;}
+    .composer-more-popup .composer-workspace-chip{display:none!important;}
+    .composer-more-popup .composer-workspace-files-btn{width:44px;min-width:44px;height:44px;}
     .composer-more-btn svg{transition:transform .15s ease;}
     .composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}
     #btnSavedPrompts,.saved-prompts-popup{display:none!important;}
