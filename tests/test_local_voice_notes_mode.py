@@ -26,6 +26,12 @@ def _src(name: str) -> str:
 def test_markup_has_toggle_and_voice_bar():
     html = _src("index.html")
     assert 'id="btnVoiceToggle"' in html and 'role="switch"' in html
+    # The switch sits in the footer's right group (always visible, never inside
+    # the horizontally scrolling .composer-left strip).
+    right = html.index('<div class="composer-right">')
+    toggle = html.index('id="btnVoiceToggle"')
+    send = html.index('id="btnSend"')
+    assert right < toggle < send
     assert 'id="voiceNotesBar"' in html and 'id="btnVoiceRecord"' in html
     assert 'id="voiceRecordLabel"' in html and 'id="voiceRecordTimer"' in html
 
@@ -43,9 +49,10 @@ def test_css_swaps_the_composer_interface_and_styles_bubbles():
     # Text input and the send button stay usable in voice mode.
     assert "body.voice-notes-mode #msg{display:none" not in css
     assert "body.voice-notes-mode .composer-right{display:none" not in css
-    # Phone layout: compact horizontal bar and icon-only switch label.
+    # Phone layout: compact horizontal bar; the switch stays labelled and obvious.
     assert "@media (max-width:640px){\n  .voice-notes-bar{flex-direction:row;" in css
-    assert ".voice-toggle-label{display:none;}" in css
+    assert ".voice-toggle-label{display:none" not in css
+    assert '.voice-toggle-switch[aria-checked="true"]{background:var(--accent);' in css
 
 
 def test_ui_speed_constants_and_cycle_wired_into_voice_chip():
