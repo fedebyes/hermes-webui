@@ -5058,14 +5058,54 @@ function _showServerStopped() {
   document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;color:var(--muted);font-family:var(--font-ui);font-size:14px"><p>' + stoppedMsg + '</p></div>';
 }
 
-// Phone-only "more" chevron: collapses secondary footer chips behind an arrow.
+// Phone-only "more" chevron: opens a popup above the composer holding the
+// secondary controls (profile, workspace, model, reasoning, toolsets, voice
+// notes, quota) instead of unfolding them inline in the footer row. The
+// controls are moved into the popup while open and restored to their original
+// slots on close, so the desktop layout and every existing anchor stay intact.
 (function(){
   const btn=$('btnComposerMore');
   if(!btn) return;
   const footer=document.querySelector('.composer-footer');
-  if(!footer) return;
-  btn.onclick=()=>{
-    const open=footer.classList.toggle('cf-more-open');
-    btn.setAttribute('aria-expanded', open?'true':'false');
-  };
+  const left=footer&&footer.querySelector('.composer-left');
+  const popup=footer&&footer.querySelector('#composerMorePopup');
+  if(!footer||!left||!popup) return;
+  const SEL='.composer-profile-wrap,.composer-ws-wrap,.composer-model-wrap,.composer-reasoning-wrap,.composer-toolsets-wrap,#btnVoiceToggle,.provider-quota-chip';
+  let homes=[];
+  function isOpen(){ return footer.classList.contains('cf-more-open'); }
+  function openMore(){
+    if(isOpen()) return;
+    if(typeof closeMobileComposerConfig==='function') closeMobileComposerConfig();
+    const items=[...left.children].filter(el=>el.matches(SEL));
+    homes=items.map(el=>({el,parent:el.parentNode,next:el.nextSibling}));
+    items.forEach(el=>popup.appendChild(el));
+    footer.classList.add('cf-more-open');
+    btn.setAttribute('aria-expanded','true');
+  }
+  function closeMore(){
+    if(!isOpen()) return;
+    // Reverse order so an element whose original next sibling was also moved
+    // is restored first and serves as the anchor for the one before it.
+    for(let i=homes.length-1;i>=0;i--){
+      const h=homes[i];
+      if(h.next&&h.next.parentNode===h.parent) h.parent.insertBefore(h.el,h.next);
+      else h.parent.appendChild(h.el);
+    }
+    homes=[];
+    footer.classList.remove('cf-more-open');
+    btn.setAttribute('aria-expanded','false');
+  }
+  window.closeComposerMorePopup=closeMore;
+  btn.onclick=()=>{ if(isOpen()) closeMore(); else openMore(); };
+  document.addEventListener('click',e=>{
+    if(!isOpen()) return;
+    if(e.target.closest('#btnComposerMore')||e.target.closest('#composerMorePopup')) return;
+    if(e.target.closest('#composerModelDropdown')||e.target.closest('#composerReasoningDropdown')||
+       e.target.closest('#composerWsDropdown')||e.target.closest('#composerToolsetsDropdown')||
+       e.target.closest('.profile-dropdown')) return;
+    closeMore();
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&isOpen()) closeMore();
+  });
 })();

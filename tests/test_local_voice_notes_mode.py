@@ -155,17 +155,23 @@ def test_boot_attaches_on_stop_and_never_sends_implicitly():
     assert "updateSendBtn()" in boot
 
 
-def test_phone_more_chevron_toggles_secondary_chips():
+def test_phone_more_chevron_opens_secondary_chips_popup():
     html = _src("index.html")
     css = _src("style.css")
     boot = _src("boot.js")
     assert 'id="btnComposerMore"' in html
     assert html.index('id="btnComposerMore"') > html.index('id="composerToolsetsChip"')
+    assert 'id="composerMorePopup"' in html
     assert ".composer-more-btn{display:none;}" in css
     assert ".composer-footer:not(.cf-more-open) .composer-left > .composer-reasoning-wrap" in css
     assert ".composer-footer:not(.cf-more-open) .provider-quota-chip" in css
     assert ".composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}" in css
-    assert "footer.classList.toggle('cf-more-open')" in boot
+    # Phone: only the chevron is visible (no tile background) and tapping it
+    # opens a popup above the composer holding the secondary controls.
+    assert ".composer-more-btn{box-sizing:border-box;position:sticky;right:0;background:transparent;border:none;" in css
+    assert ".composer-footer.cf-more-open .composer-more-popup{display:flex;position:absolute;" in css
+    assert "footer.classList.add('cf-more-open')" in boot
+    assert "composerMorePopup" in boot
 
 
 def test_phone_peak_pill_is_the_original_chip_and_gap_zero():

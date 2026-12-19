@@ -8807,6 +8807,7 @@ function openMobileComposerConfig(){
   closeModelDropdown();
   closeReasoningDropdown();
   if(typeof closeToolsetsDropdown==='function') closeToolsetsDropdown();
+  if(typeof closeComposerMorePopup==='function') closeComposerMorePopup();
   panel.classList.add('open');
   _syncMobileComposerConfigButton(true);
 }

@@ -2887,8 +2887,10 @@
   .composer-reasoning-wrap,
   .composer-toolsets-wrap,
   .composer-model-wrap{position:relative;flex:0 0 auto;}
-  /* "More" chevron: phone-only toggle that expands the secondary footer chips. */
-  .composer-more-btn{display:none;}
+  /* "More" chevron: phone-only toggle that opens the secondary footer chips
+     popup. Increased specificity so the later `.icon-btn{display:flex}` rule
+     cannot re-show it on desktop. */
+  .icon-btn.composer-more-btn{display:none;}
   .composer-profile-chip{display:inline-flex;align-items:center;gap:8px;max-width:180px;padding:8px 10px 8px 12px;border-radius:999px;border:1px solid transparent;background-color:transparent;font-weight:500;cursor:pointer;transition:color .15s,background-color .15s,border-color .15s;}
   .composer-profile-chip:hover{background-color:var(--hover-bg);}
   .composer-profile-chip.active{background:var(--accent-bg);border-color:var(--accent-bg-strong);}
@@ -2964,6 +2966,7 @@
      also matches. Without this, the button shows at desktop width — see #1381 review. */
   .icon-btn.composer-mobile-config-btn{display:none;}
   .composer-mobile-config-btn.active{background:var(--accent-bg);border-color:var(--accent-bg-strong);color:var(--text);opacity:1;}
+  .composer-more-popup{display:none;}
   .composer-mobile-config-panel{display:none;position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:180;padding:8px;gap:8px;align-items:stretch;justify-content:flex-start;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border2);border-radius:12px;box-shadow:0 -6px 28px rgba(0,0,0,.35);overflow:visible;}
   .composer-mobile-config-panel.open{display:flex;}
   .composer-mobile-config-action{box-sizing:border-box;display:inline-flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--muted);font:inherit;text-align:left;cursor:pointer;overflow:hidden;}
@@ -3546,7 +3549,34 @@
     .composer-footer:not(.cf-more-open) .composer-left > .composer-ws-wrap,
     .composer-footer:not(.cf-more-open) #btnVoiceToggle,
     .composer-footer:not(.cf-more-open) .provider-quota-chip{display:none!important;}
-    .composer-more-btn{box-sizing:border-box;position:sticky;right:0;background:linear-gradient(var(--input-bg),var(--input-bg)),var(--bg);display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;padding:0;z-index:1;}
+    /* Phone: the chevron is the only visible thing (no tile background — it
+       must not look pressed); the hit area stays 44px and transparent. */
+    .composer-more-btn{box-sizing:border-box;position:sticky;right:0;background:transparent;border:none;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;padding:0;z-index:1;opacity:.7;}
+    .composer-more-btn:hover{background:var(--hover-bg);}
+    .composer-more-popup{display:none;}
+    .composer-footer.cf-more-open .composer-more-popup{display:flex;position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:180;padding:8px;gap:8px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border2);border-radius:12px;box-shadow:0 -6px 28px rgba(0,0,0,.35);}
+    /* Inside the popup the controls show their labels again (the footer row
+       keeps them icon-only). */
+    .composer-more-popup .composer-profile-wrap,
+    .composer-more-popup .composer-ws-wrap,
+    .composer-more-popup .composer-model-wrap,
+    .composer-more-popup .composer-reasoning-wrap,
+    .composer-more-popup .composer-toolsets-wrap{display:inline-flex;flex:0 0 auto;}
+    .composer-more-popup .composer-profile-label,
+    .composer-more-popup .composer-model-label,
+    .composer-more-popup .composer-reasoning-label,
+    .composer-more-popup .composer-workspace-label{display:inline!important;}
+    .composer-more-popup .composer-profile-chevron,
+    .composer-more-popup .composer-model-chevron,
+    .composer-more-popup .composer-reasoning-chevron,
+    .composer-more-popup .composer-workspace-chevron{display:inline-flex;}
+    .composer-more-popup .composer-profile-chip,
+    .composer-more-popup .composer-model-chip,
+    .composer-more-popup .composer-reasoning-chip,
+    .composer-more-popup .composer-toolsets-chip{box-sizing:border-box;width:auto;max-width:none;min-width:0;height:40px;min-height:40px;padding:0 10px;gap:6px;font-size:12px;}
+    .composer-more-popup .composer-workspace-group{box-sizing:border-box;width:auto;max-width:none;flex:0 0 auto;border-radius:999px;background:transparent;border:none;overflow:visible;}
+    .composer-more-popup .composer-workspace-chip{display:inline-flex!important;box-sizing:border-box;width:auto;height:40px;min-height:40px;padding:0 10px;gap:6px;font-size:12px;}
+    .composer-more-popup .composer-workspace-files-btn{width:36px;min-width:36px;}
     /* Phone: bigger glyphs and labels so they read inside the 44px targets. */
     .composer-footer .icon-btn svg,
     .composer-footer .mic-btn svg{width:22px;height:22px;}
