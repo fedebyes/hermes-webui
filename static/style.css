@@ -8019,17 +8019,18 @@ html[data-conversation-outline="enabled"] #outlineToggleBtn:not([hidden]){displa
 .voice-toggle-switch[aria-checked="true"] .voice-toggle-track{background:rgba(0,0,0,.3);}
 .voice-toggle-switch[aria-checked="true"] .voice-toggle-knob{transform:translateX(14px);}
 .voice-toggle-label{font-size:12px;font-weight:600;line-height:1;user-select:none;}
-.voice-notes-bar{display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 12px 4px;}
+.voice-notes-bar{display:none;align-items:center;gap:8px;min-width:0;flex:1 1 auto;padding:0 4px;}
 body.voice-notes-mode .composer-left{display:none!important;}
 body.voice-notes-mode .composer-mobile-config-panel{display:none;}
 body.voice-notes-mode #voiceNotesBar{display:flex;}
-.voice-record-btn{width:64px;height:64px;border-radius:50%;border:none;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.25);transition:transform .12s ease,background .15s ease;-webkit-tap-highlight-color:transparent;}
+.voice-record-btn{width:48px;height:48px;border-radius:50%;border:none;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;box-shadow:0 2px 10px rgba(0,0,0,.22);transition:transform .12s ease,background .15s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
+.voice-record-btn svg{width:22px;height:22px;}
 .voice-record-btn:hover{filter:brightness(1.08);}
 .voice-record-btn:active{transform:scale(.96);}
 .voice-record-btn.recording{background:var(--error);animation:voice-record-pulse 1.2s ease-in-out infinite;}
-@keyframes voice-record-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,83,80,.45);}50%{box-shadow:0 0 0 10px rgba(239,83,80,0);}}
-.voice-record-label{font-size:12px;color:var(--muted);}
-.voice-record-timer{font-size:12px;color:var(--text);font-variant-numeric:tabular-nums;min-height:15px;}
+@keyframes voice-record-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,83,80,.45);}50%{box-shadow:0 0 0 8px rgba(239,83,80,0);}}
+.voice-record-label{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.voice-record-timer{font-size:12px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;}
 .attach-voice-speed{background:none;border:none;color:var(--muted);font-size:10px;font-weight:600;line-height:1;padding:6px 4px;border-radius:6px;cursor:pointer;flex-shrink:0;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;}
 .attach-voice-speed:hover{color:var(--accent);}
 .msg-voice-tts{display:inline-flex;align-items:center;gap:7px;min-height:26px;margin:4px 0 2px;}
@@ -8040,10 +8041,7 @@ body.voice-notes-mode #voiceNotesBar{display:flex;}
 body:not(.voice-notes-mode) .msg-voice-tts{display:none;}
 @media (pointer:coarse){.voice-toggle-switch{min-width:44px;min-height:44px;justify-content:center;}}
 @media (max-width:640px){
-  .voice-notes-bar{flex-direction:row;gap:10px;padding:2px 10px 2px;}
   .voice-record-btn{width:44px;height:44px;box-shadow:0 2px 8px rgba(0,0,0,.22);}
-  .voice-record-btn svg{width:22px;height:22px;}
   .voice-record-label{font-size:11px;}
-  .voice-record-timer{min-height:0;}
   .voice-toggle-switch{padding:5px 9px 5px 6px;min-height:44px;}
 }

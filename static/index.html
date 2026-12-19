@@ -638,24 +638,24 @@
           <span class="voice-mode-label" id="voiceModeLabel"></span>
         </div>
         <textarea id="msg" rows="1" enterkeyhint="enter" placeholder="Message Hermes…"></textarea>
-        <div class="voice-notes-bar" id="voiceNotesBar" hidden>
-          <button type="button" class="voice-record-btn" id="btnVoiceRecord" aria-label="Record voice note" title="Record voice note">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="9" y="1" width="6" height="12" rx="3"/>
-              <path d="M5 10a7 7 0 0 0 14 0"/>
-              <line x1="12" y1="19" x2="12" y2="23"/>
-              <line x1="8" y1="23" x2="16" y2="23"/>
-            </svg>
-          </button>
-          <span class="voice-record-label" id="voiceRecordLabel" data-i18n="voice_notes_tap">Tap to record</span>
-          <span class="voice-record-timer" id="voiceRecordTimer" aria-hidden="true"></span>
-        </div>
         <div id="composerChatReadOnlyNotice" class="composer-chat-read-only" hidden>
           <span id="composerChatReadOnlyReason" role="status"></span>
           <a id="composerChatReadOnlyHelp" href="https://github.com/nesquena/hermes-webui/blob/master/docs/advanced-chat-setup.md#gateway-session-connection" target="_blank" rel="noopener noreferrer" data-i18n="composer_read_only_connection" hidden>How to connect</a>
         </div>
         <div id="composerWorkspaceContext" class="sr-only"></div>
         <div class="composer-footer">
+          <div class="voice-notes-bar" id="voiceNotesBar" hidden>
+            <button type="button" class="voice-record-btn" id="btnVoiceRecord" aria-label="Record voice note" title="Record voice note">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="1" width="6" height="12" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="19" x2="12" y2="23"/>
+                <line x1="8" y1="23" x2="16" y2="23"/>
+              </svg>
+            </button>
+            <span class="voice-record-label" id="voiceRecordLabel" data-i18n="voice_notes_tap">Tap to record</span>
+            <span class="voice-record-timer" id="voiceRecordTimer" aria-hidden="true"></span>
+          </div>
           <div class="composer-left">
             <input type="file" id="fileInput" class="file-input-visually-hidden" multiple accept="image/*,text/*,application/pdf,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.md,.py,.js,.ts,.yaml,.yml,.toml,.csv,.sh,.txt,.log,.env,.xls,.xlsx,.doc,.docx,.zip,.tar,.gz,.tgz,.bz2,.xz">
             <input type="file" id="cameraFileInput" tabindex="-1" aria-hidden="true" class="file-input-visually-hidden" accept="image/*" capture="environment">

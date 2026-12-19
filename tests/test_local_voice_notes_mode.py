@@ -33,6 +33,8 @@ def test_markup_has_toggle_and_voice_bar():
     send = html.index('id="btnSend"')
     assert right < toggle < send
     assert 'id="voiceNotesBar"' in html and 'id="btnVoiceRecord"' in html
+    # The bar is a flex item of the footer row (no extra vertical row above it).
+    assert html.index('<div class="composer-footer">') < html.index('id="voiceNotesBar"') < html.index('<div class="composer-left">')
     assert 'id="voiceRecordLabel"' in html and 'id="voiceRecordTimer"' in html
 
 
@@ -49,8 +51,8 @@ def test_css_swaps_the_composer_interface_and_styles_bubbles():
     # Text input and the send button stay usable in voice mode.
     assert "body.voice-notes-mode #msg{display:none" not in css
     assert "body.voice-notes-mode .composer-right{display:none" not in css
-    # Phone layout: compact horizontal bar; the switch stays labelled and obvious.
-    assert "@media (max-width:640px){\n  .voice-notes-bar{flex-direction:row;" in css
+    # Phone layout: the record button shrinks; the switch stays labelled and obvious.
+    assert "@media (max-width:640px){\n  .voice-record-btn{width:44px;height:44px;" in css
     assert ".voice-toggle-label{display:none" not in css
     assert '.voice-toggle-switch[aria-checked="true"]{background:var(--accent);' in css
 
