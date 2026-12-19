@@ -27,15 +27,16 @@ def _src(name: str) -> str:
     return (ROOT / "static" / name).read_text(encoding="utf-8")
 
 
-def test_markup_has_toggle_after_attach_and_recording_strip():
+def test_markup_has_toggle_after_model_and_recording_strip():
     html = _src("index.html")
     assert 'id="btnVoiceToggle"' in html and 'role="switch"' in html
-    # The activation toggle lives in the left toolbar right after Attach (not in
-    # composer-right and not inside a separate voice bar).
-    attach = html.index('id="btnAttach"')
+    # The activation toggle lives in the left toolbar right after the model chip
+    # (not in composer-right and not inside a separate voice bar).
     toggle = html.index('id="btnVoiceToggle"')
-    prompts = html.index('id="btnSavedPrompts"')
-    assert attach < toggle < prompts
+    model = html.index('id="composerModelChip"')
+    after_model = html.index('</div>', html.index('</select>', model)) + len('</div>')
+    assert model < toggle
+    assert html.index('id="btnAttach"') < model
     right = html.index('<div class="composer-right">')
     assert toggle < right
     toggle_tag = html[html.rindex("<button", 0, toggle):html.index(">", toggle)]
@@ -171,6 +172,17 @@ def test_phone_more_chevron_toggles_secondary_chips():
     assert ".composer-footer:not(.cf-more-open) .provider-quota-chip" in css
     assert ".composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}" in css
     assert "footer.classList.toggle('cf-more-open')" in boot
+
+
+def test_phone_peak_pill_stacks_go_over_percent_and_gap_zero():
+    css = _src("style.css")
+    assert ".composer-right .ps-chip{box-sizing:border-box;flex-direction:column;" in css
+    assert ".composer-right .ps-chip .ps-go{display:inline-block;max-width:32px;" in css
+    assert ".composer-footer .composer-left{gap:0!important;}" in css
+    # The context pie button must stay visible when the row is collapsed.
+    hidden = css[css.index(".composer-footer:not(.cf-more-open)"):]
+    hidden = hidden[:hidden.index("}")]
+    assert ".composer-mobile-config-btn" not in hidden
 
 
 def test_i18n_keys_parity_in_every_locale():

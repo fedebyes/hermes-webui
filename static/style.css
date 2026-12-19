@@ -3510,7 +3510,13 @@
     .composer-box{border-radius:12px;}
     .composer-box textarea{min-height:40px;}
     .composer-footer{padding:6px 8px 8px!important;gap:6px;flex-wrap:nowrap;align-items:center;}
-    .composer-left{flex:1 1 auto;width:auto;flex-wrap:nowrap;align-items:center;gap:2px;overflow-x:auto;overflow-y:hidden;max-height:none;row-gap:0;-webkit-overflow-scrolling:touch;}
+    .composer-left{flex:1 1 auto;width:auto;flex-wrap:nowrap;align-items:center;gap:0;overflow-x:auto;overflow-y:hidden;max-height:none;row-gap:0;-webkit-overflow-scrolling:touch;}
+    /* Beats composer-tight's `.composer-footer .composer-left{gap:0 4px}` (loads after boot). */
+    .composer-footer .composer-left{gap:0!important;}
+    /* Phone: peak-spend pill stacks "Go" over its percent in one narrow slot. */
+    .composer-right .ps-chip{box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:0;height:44px;width:44px;min-width:44px;max-width:44px;padding:2px 0;border-radius:12px;font-size:10px;line-height:1.05;white-space:normal;text-align:center;}
+    .composer-right .ps-chip .ps-dot{display:none;}
+    .composer-right .ps-chip .ps-go{display:inline-block;max-width:32px;font-size:10px;line-height:1.05;white-space:normal;text-align:center;}
     .composer-left > *{flex-shrink:0;}
     .composer-profile-wrap,
     .composer-ws-wrap{flex:0 0 auto;}
@@ -3538,8 +3544,7 @@
     .composer-footer:not(.cf-more-open) .composer-left > .composer-toolsets-wrap,
     .composer-footer:not(.cf-more-open) .composer-left > .composer-profile-wrap,
     .composer-footer:not(.cf-more-open) .composer-left > .composer-ws-wrap,
-    .composer-footer:not(.cf-more-open) .provider-quota-chip,
-    .composer-footer:not(.cf-more-open) .composer-mobile-config-btn{display:none!important;}
+    .composer-footer:not(.cf-more-open) .provider-quota-chip{display:none!important;}
     .composer-more-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;padding:0;}
     .composer-more-btn svg{transition:transform .15s ease;}
     .composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}

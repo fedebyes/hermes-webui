@@ -1899,8 +1899,10 @@ def test_mobile_composer_left_children_do_not_shrink_into_each_other():
     """Phone composer controls must scroll or compact, never shrink/overlap siblings."""
     mobile_css = _composer_phone_media_block()
     left = _declarations(_rule_body(mobile_css, ".composer-left"))
-    assert left.get("gap") == "2px", \
+    assert left.get("gap") == "0", \
         "mobile composer-left needs tight spacing between 44px touch targets"
+    assert ".composer-footer .composer-left{gap:0!important;}" in mobile_css, \
+        "must beat composer-tight's gap override"
 
     children = _declarations(_rule_body(mobile_css, ".composer-left > *"))
     assert children.get("flex-shrink") == "0", \
