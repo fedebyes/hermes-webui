@@ -3577,15 +3577,6 @@
     .composer-more-popup .composer-workspace-group{box-sizing:border-box;width:auto;max-width:none;flex:0 0 auto;border-radius:999px;background:transparent;border:none;overflow:visible;}
     .composer-more-popup .composer-workspace-chip{display:inline-flex!important;box-sizing:border-box;width:auto;height:40px;min-height:40px;padding:0 10px;gap:6px;font-size:12px;}
     .composer-more-popup .composer-workspace-files-btn{width:36px;min-width:36px;}
-    /* Phone: bigger glyphs and labels so they read inside the 44px targets. */
-    .composer-footer .icon-btn svg,
-    .composer-footer .mic-btn svg{width:22px;height:22px;}
-    .composer-footer .composer-mobile-config-btn svg{width:32px;height:32px;}
-    .composer-footer .composer-model-chip svg,
-    .composer-footer .composer-reasoning-chip svg{width:22px;height:22px;}
-    .composer-right .ps-chip{height:30px;padding:0 9px;gap:6px;}
-    .composer-right .ps-chip .ps-go,
-    .composer-right .ps-chip .ps-money{font-size:12px;}
     .composer-more-btn svg{transition:transform .15s ease;}
     .composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}
     #btnSavedPrompts,.saved-prompts-popup{display:none!important;}

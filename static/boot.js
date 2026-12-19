@@ -5109,3 +5109,22 @@ function _showServerStopped() {
     if(e.key==='Escape'&&isOpen()) closeMore();
   });
 })();
+
+// Telegram-style tap haptics: a short buzz when a control is pressed on a
+// touch device. navigator.vibrate is Android-only (desktop and iOS Safari are
+// a silent no-op), and a coarse-pointer guard keeps it off desktop mice.
+(function(){
+  if(typeof navigator==='undefined'||typeof navigator.vibrate!=='function') return;
+  if(typeof window.matchMedia!=='function'||!window.matchMedia('(pointer:coarse)').matches) return;
+  const SEL='button,[role="button"],.session-item,.composer-chip,.reasoning-option,.model-option,a,[role="menuitem"]';
+  let last=0;
+  document.addEventListener('pointerdown',e=>{
+    if(e.isPrimary===false) return;
+    const t=e.target&&e.target.closest?e.target.closest(SEL):null;
+    if(!t||t.disabled||t.getAttribute('aria-disabled')==='true') return;
+    const now=Date.now();
+    if(now-last<60) return;
+    last=now;
+    try{ navigator.vibrate(t.id==='btnSend'?18:8); }catch(_){}
+  },{passive:true});
+})();

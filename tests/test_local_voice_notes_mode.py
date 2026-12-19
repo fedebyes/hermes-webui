@@ -179,10 +179,11 @@ def test_phone_peak_pill_is_the_original_chip_and_gap_zero():
     # The peak-spend chip keeps the extension's own horizontal pill styling.
     assert ".composer-right .ps-chip{box-sizing" not in css
     assert ".composer-right .ps-chip .ps-go{" not in css
-    # Bigger phone glyphs + Go chip text size.
-    assert ".composer-footer .icon-btn svg,\n    .composer-footer .mic-btn svg{width:22px;height:22px;}" in css
-    assert ".composer-footer .composer-mobile-config-btn svg{width:32px;height:32px;}" in css
-    assert ".composer-right .ps-chip .ps-go,\n    .composer-right .ps-chip .ps-money{font-size:12px;}" in css
+    # Icons stay at their original size on phones (the enlargement was reverted);
+    # only the send button is big.
+    assert ".composer-footer .icon-btn svg,\n    .composer-footer .mic-btn svg{width:22px;height:22px;}" not in css
+    assert ".composer-footer .composer-mobile-config-btn svg{width:32px;height:32px;}" not in css
+    assert ".composer-right .ps-chip .ps-go,\n    .composer-right .ps-chip .ps-money{font-size:12px;}" not in css
     assert ".composer-footer .composer-left.composer-left{gap:0;}" in css
     # The context pie button must stay visible when the row is collapsed; model
     # chip and voice toggle live behind the more-chevron.
@@ -191,6 +192,23 @@ def test_phone_peak_pill_is_the_original_chip_and_gap_zero():
     assert ".composer-mobile-config-btn" not in hidden
     assert ".composer-model-wrap" in hidden
     assert "#btnVoiceToggle" in hidden
+
+
+def test_composer_more_popup_closes_on_outside_click_and_escape():
+    boot = _src("boot.js")
+    assert "window.closeComposerMorePopup=closeMore" in boot
+    assert "document.addEventListener('keydown',e=>{" in boot
+    assert "closeComposerMorePopup" in _src("ui.js")
+
+
+def test_phone_tap_haptics_in_boot():
+    boot = _src("boot.js")
+    assert "pointer:coarse" in boot
+    assert "document.addEventListener('pointerdown',e=>{" in boot
+    idx = boot.index("Telegram-style tap haptics")
+    body = boot[idx:]
+    assert "navigator.vibrate(" in body
+    assert "t.id==='btnSend'?18:8" in body
 
 
 def test_i18n_keys_parity_in_every_locale():
