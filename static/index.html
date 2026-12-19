@@ -646,13 +646,17 @@
         <div class="composer-footer">
           <div class="voice-notes-bar" id="voiceNotesBar" hidden>
             <button type="button" class="voice-record-btn" id="btnVoiceRecord" aria-label="Record voice note" title="Record voice note">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="vr-icon-mic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="1" width="6" height="12" rx="3"/>
                 <path d="M5 10a7 7 0 0 0 14 0"/>
                 <line x1="12" y1="19" x2="12" y2="23"/>
                 <line x1="8" y1="23" x2="16" y2="23"/>
               </svg>
+              <svg class="vr-icon-stop" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2"/>
+              </svg>
             </button>
+            <span class="voice-record-dot" aria-hidden="true"></span>
             <span class="voice-record-label" id="voiceRecordLabel" data-i18n="voice_notes_tap">Tap to record</span>
             <span class="voice-record-timer" id="voiceRecordTimer" aria-hidden="true"></span>
           </div>
@@ -786,9 +790,10 @@
               </div>
             </div>
             <span class="bg-badge" id="bgBadge" style="display:none" title="Background tasks running">0</span>
-            <button type="button" class="voice-toggle-switch has-tooltip has-tooltip--left" id="btnVoiceToggle" role="switch" aria-checked="false" data-tooltip="Voice notes mode" data-i18n-title="voice_notes_mode" title="Voice notes mode" aria-label="Voice notes mode">
-              <span class="voice-toggle-track" aria-hidden="true"><span class="voice-toggle-knob"></span></span>
-              <span class="voice-toggle-label" data-i18n="voice_notes_mode_short">Voice</span>
+            <button type="button" class="icon-btn voice-notes-toggle has-tooltip has-tooltip--left" id="btnVoiceToggle" role="switch" aria-checked="false" data-tooltip="Voice notes mode" data-i18n-title="voice_notes_mode" title="Voice notes mode" aria-label="Voice notes mode">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 10v4"/><path d="M6 6v12"/><path d="M10 3v18"/><path d="M14 8v8"/><path d="M18 5v14"/><path d="M22 10v4"/>
+              </svg>
             </button>
             <button class="send-btn has-tooltip has-tooltip--left" id="btnSend" data-tooltip="Send message" data-i18n-title="composer_send" data-i18n-aria-label="composer_send" disabled>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>

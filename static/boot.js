@@ -2128,8 +2128,9 @@ window.renderTranscript=function(container, messages, opts){
   return container;
 };
 
-// ── Voice-notes mode (local patch): a toggle switch swaps the composer for one
-// big record-and-send button; recording stop sends the clip immediately. ──
+// ── Voice-notes mode (local patch): a compact icon toggle swaps the composer
+// for one recorder button; stopping a recording ATTACHES the clip to the tray
+// (play it, add text, then Send — never an implicit send on stop). ──
 (function(){
   const VN_KEY='hermes-voice-notes-mode';
   const toggle=$('btnVoiceToggle');
@@ -2138,6 +2139,7 @@ window.renderTranscript=function(container, messages, opts){
   const recLabel=$('voiceRecordLabel');
   const recTimer=$('voiceRecordTimer');
   if(!toggle||!bar||!recBtn) return;
+  const REC_IDLE_LABEL=recBtn.getAttribute('aria-label')||'Record voice note';
   const canRecord=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
   if(!canRecord){ toggle.style.display='none'; return; }
 
@@ -2167,6 +2169,10 @@ window.renderTranscript=function(container, messages, opts){
     _vnRecorder=null;
     _vnChunks=[];
     recBtn.classList.remove('recording');
+    recBtn.setAttribute('aria-label', REC_IDLE_LABEL);
+    recBtn.title=REC_IDLE_LABEL;
+    bar.classList.remove('recording');
+    document.body.classList.remove('voice-notes-recording');
     if(recTimer) recTimer.textContent='';
   }
   function _vnStop(){
@@ -2182,12 +2188,16 @@ window.renderTranscript=function(container, messages, opts){
     const ext=type.includes('mp4')?'m4a':(type.includes('ogg')?'ogg':'webm');
     return new File([blob],`voice-input-${Date.now()}.${ext}`,{type:blob.type||`audio/${ext}`});
   }
-  async function _vnSendBlob(blob, mime){
+  async function _vnAttachBlob(blob, mime){
     const file=_vnFileFromBlob(blob, mime);
     try{
       if(typeof S!=='undefined'&&S&&Array.isArray(S.pendingFiles)) S.pendingFiles.push(file);
       if(typeof renderTray==='function') renderTray();
-      if(typeof send==='function') await send();
+      // Same contract as the raw-audio mic path: stopping a recording only
+      // attaches the clip — the user listens/removes it and presses Send.
+      if(typeof showToast==='function'){
+        showToast(t('voice_raw_attached')||'Voice note ready — press Send to send it, or type to add a caption.');
+      }
     }catch(_){}
   }
   async function _vnStart(){
@@ -2219,12 +2229,16 @@ window.renderTranscript=function(container, messages, opts){
         if(discard||!chunksNow.length){ _vnSetTapLabel(); return; }
         const blob=new Blob(chunksNow,{type:recMime});
         if(!blob.size){ _vnSetTapLabel(); return; }
-        _vnLabel(t('voice_notes_sending')||'Sending…');
-        _vnSendBlob(blob, recMime).then(_vnSetTapLabel, _vnSetTapLabel);
+        _vnAttachBlob(blob, recMime);
+        _vnSetTapLabel();
       };
       rec.start();
       _vnStartTs=Date.now();
       recBtn.classList.add('recording');
+      recBtn.setAttribute('aria-label', t('voice_recording_active')||'Stop recording');
+      recBtn.title=t('voice_recording_active')||'Stop recording';
+      bar.classList.add('recording');
+      document.body.classList.add('voice-notes-recording');
       _vnLabel(t('voice_notes_recording')||'Recording…');
       if(recTimer) recTimer.textContent='0:00';
       if(_vnTimer) clearInterval(_vnTimer);
