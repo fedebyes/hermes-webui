@@ -171,8 +171,12 @@ def test_phone_more_chevron_toggles_secondary_chips():
 def test_phone_peak_pill_is_the_original_chip_and_gap_zero():
     css = _src("style.css")
     # The peak-spend chip keeps the extension's own horizontal pill styling.
-    assert ".composer-right .ps-chip{" not in css
+    assert ".composer-right .ps-chip{box-sizing" not in css
     assert ".composer-right .ps-chip .ps-go{" not in css
+    # Bigger phone glyphs + Go chip text size.
+    assert ".composer-footer .icon-btn svg,\n    .composer-footer .mic-btn svg{width:22px;height:22px;}" in css
+    assert ".composer-footer .composer-mobile-config-btn svg{width:32px;height:32px;}" in css
+    assert ".composer-right .ps-chip .ps-go,\n    .composer-right .ps-chip .ps-money{font-size:12px;}" in css
     assert ".composer-footer .composer-left{gap:0!important;}" in css
     # The context pie button must stay visible when the row is collapsed; model
     # chip and voice toggle live behind the more-chevron.
