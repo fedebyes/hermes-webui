@@ -2887,6 +2887,8 @@
   .composer-reasoning-wrap,
   .composer-toolsets-wrap,
   .composer-model-wrap{position:relative;flex:0 0 auto;}
+  /* "More" chevron: phone-only toggle that expands the secondary footer chips. */
+  .composer-more-btn{display:none;}
   .composer-profile-chip{display:inline-flex;align-items:center;gap:8px;max-width:180px;padding:8px 10px 8px 12px;border-radius:999px;border:1px solid transparent;background-color:transparent;font-weight:500;cursor:pointer;transition:color .15s,background-color .15s,border-color .15s;}
   .composer-profile-chip:hover{background-color:var(--hover-bg);}
   .composer-profile-chip.active{background:var(--accent-bg);border-color:var(--accent-bg-strong);}
@@ -3532,10 +3534,15 @@
     .composer-workspace-group{box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;max-width:44px;min-height:44px;overflow:hidden;border:none;background:transparent;border-radius:8px;}
     .composer-workspace-files-btn{box-sizing:border-box;width:44px;min-width:44px;max-width:44px;padding:0;border-radius:8px;}
     .composer-workspace-chip{display:none!important;}
-    .composer-left > .composer-reasoning-wrap,
-    .composer-left > .composer-toolsets-wrap{display:none!important;}
-    /* Saved prompts is a desktop-only composer affordance — too much for the
-       narrow mobile composer (Nathan 2026-06-09). Hide the button + popup. */
+    .composer-footer:not(.cf-more-open) .composer-left > .composer-reasoning-wrap,
+    .composer-footer:not(.cf-more-open) .composer-left > .composer-toolsets-wrap,
+    .composer-footer:not(.cf-more-open) .composer-left > .composer-profile-wrap,
+    .composer-footer:not(.cf-more-open) .composer-left > .composer-ws-wrap,
+    .composer-footer:not(.cf-more-open) .provider-quota-chip,
+    .composer-footer:not(.cf-more-open) .composer-mobile-config-btn{display:none!important;}
+    .composer-more-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;padding:0;}
+    .composer-more-btn svg{transition:transform .15s ease;}
+    .composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}
     #btnSavedPrompts,.saved-prompts-popup{display:none!important;}
     .composer-mobile-config-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;flex-shrink:0;}
     /* Phone: the quota pill stacks "Go" over "62%" to free horizontal space. */

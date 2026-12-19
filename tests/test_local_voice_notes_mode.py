@@ -160,6 +160,19 @@ def test_phone_quota_pill_stacks_label_over_percent():
     assert ".composer-footer .provider-quota-chip-dot{display:none;}" in css
 
 
+def test_phone_more_chevron_toggles_secondary_chips():
+    html = _src("index.html")
+    css = _src("style.css")
+    boot = _src("boot.js")
+    assert 'id="btnComposerMore"' in html
+    assert html.index('id="btnComposerMore"') > html.index('id="composerToolsetsChip"')
+    assert ".composer-more-btn{display:none;}" in css
+    assert ".composer-footer:not(.cf-more-open) .composer-left > .composer-reasoning-wrap" in css
+    assert ".composer-footer:not(.cf-more-open) .provider-quota-chip" in css
+    assert ".composer-footer.cf-more-open .composer-more-btn svg{transform:rotate(180deg);}" in css
+    assert "footer.classList.toggle('cf-more-open')" in boot
+
+
 def test_i18n_keys_parity_in_every_locale():
     i18n = _src("i18n.js")
     for key in I18N_KEYS:

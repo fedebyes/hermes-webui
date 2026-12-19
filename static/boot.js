@@ -5057,3 +5057,15 @@ function _showServerStopped() {
   var stoppedMsg = (typeof t === 'function' ? t('settings_shutdown_stopped_message') : 'Server stopped. You can close this tab.');
   document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;color:var(--muted);font-family:var(--font-ui);font-size:14px"><p>' + stoppedMsg + '</p></div>';
 }
+
+// Phone-only "more" chevron: collapses secondary footer chips behind an arrow.
+(function(){
+  const btn=$('btnComposerMore');
+  if(!btn) return;
+  const footer=document.querySelector('.composer-footer');
+  if(!footer) return;
+  btn.onclick=()=>{
+    const open=footer.classList.toggle('cf-more-open');
+    btn.setAttribute('aria-expanded', open?'true':'false');
+  };
+})();
