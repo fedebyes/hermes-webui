@@ -3326,7 +3326,7 @@
 
   /* Fit-based composer footer collapse. ui.js measures actual overflow on
      .composer-left and toggles these stage classes on .composer-footer. */
-  .composer-footer.cf-icons .composer-left{gap:4px;overflow-x:auto;overflow-y:hidden;}
+  .composer-footer.cf-icons .composer-left{gap:2px;overflow-x:auto;overflow-y:hidden;}
   .composer-footer.cf-icons .composer-left > *{flex-shrink:0;}
   .composer-footer.cf-icons .composer-profile-wrap,
   .composer-footer.cf-icons .composer-ws-wrap{flex:0 0 auto;}
@@ -3344,7 +3344,7 @@
   .composer-footer.cf-icons .saved-prompts-popup{display:none!important;}
   .composer-footer.cf-icons .composer-divider{display:none;}
 
-  .composer-footer.cf-burger .composer-left{gap:4px;}
+  .composer-footer.cf-burger .composer-left{gap:2px;}
   .composer-footer.cf-burger .composer-workspace-group{box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;max-width:44px;min-height:44px;overflow:hidden;border:none;background:transparent;border-radius:8px;}
   .composer-footer.cf-burger .composer-workspace-files-btn{box-sizing:border-box;width:44px;min-width:44px;max-width:44px;padding:0;border-radius:8px;}
   .composer-footer.cf-burger .composer-workspace-chip{display:none!important;}
@@ -3508,7 +3508,7 @@
     .composer-box{border-radius:12px;}
     .composer-box textarea{min-height:40px;}
     .composer-footer{padding:6px 8px 8px!important;gap:6px;flex-wrap:nowrap;align-items:center;}
-    .composer-left{flex:1 1 auto;width:auto;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;max-height:none;row-gap:0;-webkit-overflow-scrolling:touch;}
+    .composer-left{flex:1 1 auto;width:auto;flex-wrap:nowrap;align-items:center;gap:2px;overflow-x:auto;overflow-y:hidden;max-height:none;row-gap:0;-webkit-overflow-scrolling:touch;}
     .composer-left > *{flex-shrink:0;}
     .composer-profile-wrap,
     .composer-ws-wrap{flex:0 0 auto;}
@@ -3538,6 +3538,10 @@
        narrow mobile composer (Nathan 2026-06-09). Hide the button + popup. */
     #btnSavedPrompts,.saved-prompts-popup{display:none!important;}
     .composer-mobile-config-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;flex-shrink:0;}
+    /* Phone: the quota pill stacks "Go" over "62%" to free horizontal space. */
+    .composer-footer .provider-quota-chip{box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:44px;max-width:54px;padding:4px 6px;border-radius:12px;font-size:10px;line-height:1.05;white-space:normal;text-align:center;}
+    .composer-footer .provider-quota-chip-dot{display:none;}
+    .composer-footer .provider-quota-chip-label{white-space:normal;overflow:hidden;text-overflow:clip;line-height:1.05;}
     .composer-mobile-config-panel.open{display:flex;}
     .composer-mobile-config-action{box-sizing:border-box;flex:1 1 0;min-height:44px;min-width:0;background:var(--input-bg);border-color:var(--border);}
     .composer-mobile-context-action{flex:1 0 100%;}

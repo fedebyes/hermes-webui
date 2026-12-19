@@ -154,6 +154,12 @@ def test_boot_attaches_on_stop_and_never_sends_implicitly():
     assert "updateSendBtn()" in boot
 
 
+def test_phone_quota_pill_stacks_label_over_percent():
+    css = _src("style.css")
+    assert ".composer-footer .provider-quota-chip{box-sizing:border-box;flex-direction:column;" in css
+    assert ".composer-footer .provider-quota-chip-dot{display:none;}" in css
+
+
 def test_i18n_keys_parity_in_every_locale():
     i18n = _src("i18n.js")
     for key in I18N_KEYS:
