@@ -582,10 +582,24 @@ def test_boot_js_onend_commits_with_prefix():
 def test_boot_js_prefix_reset_on_stop():
     """_prefix must be reset when recording stops so next session starts clean."""
     js, _ = get_text("/static/boot.js")
-    # _setRecording(false) clears both _finalText and _prefix
+    # _setRecording(false) clears both _finalText and _prefix.
     set_rec_idx = js.find("function _setRecording")
-    set_rec_end = js.find("}", set_rec_idx) + 1
-    fn_body = js[set_rec_idx:set_rec_end]
+    assert set_rec_idx != -1
+    # Walk the braces so the nested if/else blocks cannot cut the body short.
+    i = js.find("{", set_rec_idx)
+    depth = 0
+    end = -1
+    while i != -1 and i < len(js):
+        if js[i] == "{":
+            depth += 1
+        elif js[i] == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+        i += 1
+    assert end != -1, "unbalanced braces in _setRecording"
+    fn_body = js[set_rec_idx:end]
     assert "_prefix" in fn_body
 
 

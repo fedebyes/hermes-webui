@@ -3511,8 +3511,9 @@
     .composer-box textarea{min-height:40px;}
     .composer-footer{padding:6px 8px 8px!important;gap:6px;flex-wrap:nowrap;align-items:center;}
     .composer-left{flex:1 1 auto;width:auto;flex-wrap:nowrap;align-items:center;gap:0;overflow-x:auto;overflow-y:hidden;max-height:none;row-gap:0;-webkit-overflow-scrolling:touch;}
-    /* Beats composer-tight's `.composer-footer .composer-left{gap:0 4px}` (loads after boot). */
-    .composer-footer .composer-left{gap:0!important;}
+    /* Outranks composer-tight's `.composer-footer .composer-left{gap:0 4px}`
+       (extensions load after the host CSS) without an !important. */
+    .composer-footer .composer-left.composer-left{gap:0;}
     /* One thin border on phones: no 3px focus ring doubling the composer edge. */
     .composer-box:focus-within{box-shadow:none;}
     .composer-left > *{flex-shrink:0;}

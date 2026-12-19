@@ -177,7 +177,7 @@ def test_phone_peak_pill_is_the_original_chip_and_gap_zero():
     assert ".composer-footer .icon-btn svg,\n    .composer-footer .mic-btn svg{width:22px;height:22px;}" in css
     assert ".composer-footer .composer-mobile-config-btn svg{width:32px;height:32px;}" in css
     assert ".composer-right .ps-chip .ps-go,\n    .composer-right .ps-chip .ps-money{font-size:12px;}" in css
-    assert ".composer-footer .composer-left{gap:0!important;}" in css
+    assert ".composer-footer .composer-left.composer-left{gap:0;}" in css
     # The context pie button must stay visible when the row is collapsed; model
     # chip and voice toggle live behind the more-chevron.
     hidden = css[css.index(".composer-footer:not(.cf-more-open)"):]
