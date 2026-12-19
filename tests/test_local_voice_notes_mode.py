@@ -154,6 +154,18 @@ def test_boot_attaches_on_stop_and_never_sends_implicitly():
     assert "updateSendBtn()" in boot
 
 
+def test_model_and_percentage_stacked_vertically_on_phone():
+    html = _src("index.html")
+    css = _src("style.css")
+    assert '<div class="composer-model-stack">' in html
+    stack = html[html.index('composer-model-stack'):]
+    assert stack.index('id="composerMobileConfigBtn"') < stack.index('class="composer-model-wrap"')
+    assert stack.index('class="composer-model-wrap"') < stack.index('id="providerQuotaChip"')
+    # Desktop: wrapper is transparent; phone: model chip on top, ctx % below.
+    assert ".composer-model-stack{display:contents;}" in css
+    assert ".composer-model-stack{display:flex;flex-direction:column-reverse;" in css
+
+
 def test_i18n_keys_parity_in_every_locale():
     i18n = _src("i18n.js")
     for key in I18N_KEYS:

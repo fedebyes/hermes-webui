@@ -2887,6 +2887,9 @@
   .composer-reasoning-wrap,
   .composer-toolsets-wrap,
   .composer-model-wrap{position:relative;flex:0 0 auto;}
+  /* Wrapper groups the model chip and the mobile context ring: transparent on
+     desktop, a vertical stack (model on top, percentage below) on phones. */
+  .composer-model-stack{display:contents;}
   .composer-profile-chip{display:inline-flex;align-items:center;gap:8px;max-width:180px;padding:8px 10px 8px 12px;border-radius:999px;border:1px solid transparent;background-color:transparent;font-weight:500;cursor:pointer;transition:color .15s,background-color .15s,border-color .15s;}
   .composer-profile-chip:hover{background-color:var(--hover-bg);}
   .composer-profile-chip.active{background:var(--accent-bg);border-color:var(--accent-bg-strong);}
@@ -3538,6 +3541,11 @@
        narrow mobile composer (Nathan 2026-06-09). Hide the button + popup. */
     #btnSavedPrompts,.saved-prompts-popup{display:none!important;}
     .composer-mobile-config-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;flex-shrink:0;}
+    /* Phone: model chip and context percentage share one vertical slot. */
+    .composer-model-stack{display:flex;flex-direction:column-reverse;align-items:center;justify-content:center;gap:0;flex:0 0 auto;}
+    .composer-model-stack .composer-model-wrap{display:flex;align-items:center;justify-content:center;}
+    .composer-left .composer-model-stack .composer-mobile-config-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:30px;min-width:44px;min-height:30px;padding:0;align-items:center;justify-content:center;}
+    .composer-left .composer-model-stack .composer-mobile-config-btn svg{width:22px;height:22px;}
     .composer-mobile-config-panel.open{display:flex;}
     .composer-mobile-config-action{box-sizing:border-box;flex:1 1 0;min-height:44px;min-width:0;background:var(--input-bg);border-color:var(--border);}
     .composer-mobile-context-action{flex:1 0 100%;}
