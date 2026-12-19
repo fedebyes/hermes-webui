@@ -1123,7 +1123,6 @@ def test_composer_controls_switch_to_fit_stage_classes():
         ".composer-footer.cf-burger .composer-workspace-group",
         ".composer-footer.cf-burger .composer-workspace-files-btn",
         ".composer-footer.cf-burger .composer-workspace-chip",
-        ".composer-footer.cf-burger .composer-left > .composer-model-wrap",
         ".composer-footer.cf-burger .provider-quota-chip",
         ".composer-footer.cf-burger .composer-left > .composer-reasoning-wrap",
         ".composer-footer.cf-burger .composer-left > .composer-toolsets-wrap",
@@ -1135,6 +1134,8 @@ def test_composer_controls_switch_to_fit_stage_classes():
         assert selector in CSS, f"{selector} should be present in the .cf-burger rules"
     assert ".composer-footer.cf-burger .composer-workspace-chip{display:none!important".replace(" ", "") in CSS.replace(" ", ""), \
         ".cf-burger must remove the blank workspace switch slot"
+    assert ".composer-footer.cf-burger .composer-left > .composer-model-wrap{display:none" not in CSS.replace(" ", ""), \
+        ".cf-burger must keep the model selection chip visible"
     assert ".composer-footer.cf-burger .provider-quota-chip" in CSS and ".composer-footer.cf-burger .composer-left > .composer-toolsets-wrap{display:none!important" in CSS, \
         ".cf-burger must fold the inline quota chip into the shared config menu"
     assert ".composer-footer.cf-burger .composer-mobile-config-btn{box-sizing:border-box;position:relative;display:inline-flex!important" in CSS, \
@@ -1898,8 +1899,8 @@ def test_mobile_composer_left_children_do_not_shrink_into_each_other():
     """Phone composer controls must scroll or compact, never shrink/overlap siblings."""
     mobile_css = _composer_phone_media_block()
     left = _declarations(_rule_body(mobile_css, ".composer-left"))
-    assert left.get("gap") == "10px", \
-        "mobile composer-left needs explicit spacing between 44px touch targets"
+    assert left.get("gap") == "4px", \
+        "mobile composer-left needs tight spacing between 44px touch targets"
 
     children = _declarations(_rule_body(mobile_css, ".composer-left > *"))
     assert children.get("flex-shrink") == "0", \
@@ -2028,8 +2029,8 @@ def test_model_and_reasoning_controls_live_in_mobile_overflow_panel():
         "reasoning dropdown positioning/click handling must know the mobile reasoning action"
 
     mobile_css = _composer_phone_media_block()
-    assert ".composer-left > .composer-model-wrap" in mobile_css, \
-        "phone width must hide the footer model chip behind overflow"
+    assert ".composer-left > .composer-model-wrap{display:none" not in mobile_css.replace(" ", ""), \
+        "phone width must keep the model chip visible in the footer row"
     assert ".composer-left > .composer-reasoning-wrap" in mobile_css, \
         "phone width must hide the footer reasoning chip behind overflow"
     assert ".composer-mobile-config-action" in mobile_css, \
