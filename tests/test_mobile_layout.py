@@ -2031,10 +2031,10 @@ def test_model_and_reasoning_controls_live_in_mobile_overflow_panel():
         "reasoning dropdown positioning/click handling must know the mobile reasoning action"
 
     mobile_css = _composer_phone_media_block()
-    assert ".composer-left > .composer-model-wrap{display:none" not in mobile_css.replace(" ", ""), \
-        "phone width must keep the model chip visible in the footer row"
-    assert ".composer-left > .composer-reasoning-wrap" in mobile_css, \
-        "phone width must hide the footer reasoning chip behind overflow"
+    assert ".composer-footer:not(.cf-more-open) .composer-left > .composer-model-wrap" in mobile_css, \
+        "phone model chip hides behind the more-chevron until expanded"
+    assert ".composer-footer:not(.cf-more-open) #btnVoiceToggle" in mobile_css, \
+        "phone voice-notes toggle hides behind the more-chevron until expanded"
     assert ".composer-mobile-config-action" in mobile_css, \
         "mobile overflow panel must size the model/reasoning actions"
 

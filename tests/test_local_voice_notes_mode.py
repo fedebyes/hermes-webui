@@ -177,12 +177,16 @@ def test_phone_more_chevron_toggles_secondary_chips():
 def test_phone_peak_pill_stacks_go_over_percent_and_gap_zero():
     css = _src("style.css")
     assert ".composer-right .ps-chip{box-sizing:border-box;flex-direction:column;" in css
-    assert ".composer-right .ps-chip .ps-go{display:inline-block;max-width:32px;" in css
+    assert ".composer-right .ps-chip .ps-go{display:inline-block;max-width:28px;" in css
+    assert ".composer-right .ps-chip .ps-dot{display:inline-block;width:5px;" in css
     assert ".composer-footer .composer-left{gap:0!important;}" in css
-    # The context pie button must stay visible when the row is collapsed.
+    # The context pie button must stay visible when the row is collapsed; model
+    # chip and voice toggle live behind the more-chevron.
     hidden = css[css.index(".composer-footer:not(.cf-more-open)"):]
     hidden = hidden[:hidden.index("}")]
     assert ".composer-mobile-config-btn" not in hidden
+    assert ".composer-model-wrap" in hidden
+    assert "#btnVoiceToggle" in hidden
 
 
 def test_i18n_keys_parity_in_every_locale():

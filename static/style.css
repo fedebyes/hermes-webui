@@ -3514,9 +3514,11 @@
     /* Beats composer-tight's `.composer-footer .composer-left{gap:0 4px}` (loads after boot). */
     .composer-footer .composer-left{gap:0!important;}
     /* Phone: peak-spend pill stacks "Go" over its percent in one narrow slot. */
-    .composer-right .ps-chip{box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:0;height:44px;width:44px;min-width:44px;max-width:44px;padding:2px 0;border-radius:12px;font-size:10px;line-height:1.05;white-space:normal;text-align:center;}
-    .composer-right .ps-chip .ps-dot{display:none;}
-    .composer-right .ps-chip .ps-go{display:inline-block;max-width:32px;font-size:10px;line-height:1.05;white-space:normal;text-align:center;}
+    .composer-right .ps-chip{box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:38px;width:38px;min-width:38px;max-width:38px;padding:1px 0;border-radius:10px;font-size:9.5px;line-height:1.05;white-space:normal;text-align:center;}
+    .composer-right .ps-chip .ps-dot{display:inline-block;width:5px;height:5px;min-width:5px;flex:0 0 auto;}
+    .composer-right .ps-chip .ps-go{display:inline-block;max-width:28px;font-size:9.5px;line-height:1.05;white-space:normal;text-align:center;}
+    /* One thin border on phones: no 3px focus ring doubling the composer edge. */
+    .composer-box:focus-within{box-shadow:none;}
     .composer-left > *{flex-shrink:0;}
     .composer-profile-wrap,
     .composer-ws-wrap{flex:0 0 auto;}
@@ -3542,8 +3544,10 @@
     .composer-workspace-chip{display:none!important;}
     .composer-footer:not(.cf-more-open) .composer-left > .composer-reasoning-wrap,
     .composer-footer:not(.cf-more-open) .composer-left > .composer-toolsets-wrap,
+    .composer-footer:not(.cf-more-open) .composer-left > .composer-model-wrap,
     .composer-footer:not(.cf-more-open) .composer-left > .composer-profile-wrap,
     .composer-footer:not(.cf-more-open) .composer-left > .composer-ws-wrap,
+    .composer-footer:not(.cf-more-open) #btnVoiceToggle,
     .composer-footer:not(.cf-more-open) .provider-quota-chip{display:none!important;}
     .composer-more-btn{box-sizing:border-box;position:relative;display:inline-flex!important;width:44px;height:44px;min-width:44px;min-height:44px;align-items:center;justify-content:center;flex-shrink:0;padding:0;}
     .composer-more-btn svg{transition:transform .15s ease;}
