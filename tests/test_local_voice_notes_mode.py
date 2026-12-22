@@ -34,7 +34,6 @@ def test_markup_has_toggle_after_model_and_recording_strip():
     # (not in composer-right and not inside a separate voice bar).
     toggle = html.index('id="btnVoiceToggle"')
     model = html.index('id="composerModelChip"')
-    after_model = html.index('</div>', html.index('</select>', model)) + len('</div>')
     assert model < toggle
     assert html.index('id="btnAttach"') < model
     right = html.index('<div class="composer-right">')
