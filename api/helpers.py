@@ -1965,6 +1965,38 @@ def scrub_internal_replay_fields(
     return result
 
 
+# The host-side voice-attachment-stt plugin writes one block per voice clip into
+# the user message's private ``api_content`` sidecar:
+#
+#   [Voice message transcript]
+#   The user spoke this audio clip, attached to the message above (<file>). Treat it as the user's own words; answer the message, not the file.
+#
+#   <transcript text>
+#
+# ``api_content`` is replayed to the provider only and stripped from every public
+# payload, so the reader of the transcript (the model) saw words the browser
+# never did. Pull the text out into a public field instead of widening the
+# sidecar: the transcript is user content, the sidecar is internal bookkeeping.
+_VOICE_TRANSCRIPT_BLOCK_RE = _re.compile(
+    r"\[Voice message transcript\]\s*\n[^\n]*\((?P<file>[^()\n]+)\)[^\n]*\n\s*\n"
+    r"(?P<text>.+?)(?=\n\s*\n\[|\Z)",
+    _re.DOTALL,
+)
+
+
+def _voice_transcripts_from_api_content(api_content):
+    """Return ``[{"file": ..., "text": ...}]`` for every voice transcript block."""
+    if not isinstance(api_content, str) or "[Voice message transcript]" not in api_content:
+        return []
+    found = []
+    for match in _VOICE_TRANSCRIPT_BLOCK_RE.finditer(api_content):
+        text = match.group("text").strip()
+        if not text:
+            continue
+        found.append({"file": match.group("file").strip(), "text": text})
+    return found
+
+
 def _public_message_projection(message, *, _enabled: bool, _active_turn_token=None):
     """Return one public transcript message without internal replay fields."""
     is_active = (
@@ -1972,6 +2004,11 @@ def _public_message_projection(message, *, _enabled: bool, _active_turn_token=No
         and message.get("role") == "user"
         and _active_turn_token is not None
         and message.get("_active_turn_token") == _active_turn_token
+    )
+    voice_transcripts = (
+        _voice_transcripts_from_api_content(message.get("api_content"))
+        if isinstance(message, dict) and message.get("role") == "user"
+        else []
     )
     message = scrub_internal_replay_fields([message], message_records=True)[0]
     if not isinstance(message, dict):
@@ -1988,6 +2025,11 @@ def _public_message_projection(message, *, _enabled: bool, _active_turn_token=No
             ]
         else:
             item[key] = _redact_value(value, _enabled=_enabled)
+    if voice_transcripts:
+        # Public rendering cue for the browser (the audio player reads the
+        # attachment; the text under it comes from here). Redacted like any
+        # other transcript text, and never written back to the session.
+        item["voice_transcripts"] = _redact_value(voice_transcripts, _enabled=_enabled)
     if is_active:
         item["_active_turn_user"] = True
     return item

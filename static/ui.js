@@ -23202,6 +23202,17 @@ function renderMessages(options){
         return _renderAttachmentHtml(fname,fileUrl);
       }).join('')}</div>`;
     }
+    // Voice-note transcript: the server projects the words the model read (out
+    // of the private api_content sidecar) into m.voice_transcripts; show them
+    // under the audio player so the message text is readable here too.
+    if(isUser&&Array.isArray(m.voice_transcripts)&&m.voice_transcripts.length){
+      const vtHtml=m.voice_transcripts.map(vt=>{
+        const vtText=String((vt&&vt.text)||'').trim();
+        if(!vtText) return '';
+        return `<div class="msg-voice-transcript">${esc(vtText)}</div>`;
+      }).join('');
+      if(vtHtml) filesHtml+=vtHtml;
+    }
     let bodyHtml = _getCachedRender(displayContent, isUser);
     // Message-level media snapshots: settled assistant messages carry a
     // path→digest map (written at settle time) freezing the file bytes the
