@@ -5128,3 +5128,50 @@ function _showServerStopped() {
     try{ navigator.vibrate(t.id==='btnSend'?18:8); }catch(_){}
   },{passive:true});
 })();
+
+// External links in the installed Android PWA. A `target="_blank"` anchor to
+// another origin is resolved inside the app shell by Chrome/Chromium PWAs and
+// the tap can land nowhere (crbug 1112135): the link looks alive and nothing
+// opens. Hand the URL to the OS with an Android `intent://` URI instead — the
+// intent dispatcher routes it to the default browser (or the app that owns the
+// link, e.g. Maps). Desktop, mobile browsers and non-standalone tabs are
+// untouched.
+function _isStandalonePwa(){
+  try{
+    return typeof window!=='undefined' && typeof window.matchMedia==='function'
+      && window.matchMedia('(display-mode: standalone)').matches;
+  }catch(_){ return false; }
+}
+
+function _androidPwaIntentHref(href){
+  if(typeof navigator==='undefined' || !/Android/i.test(String(navigator.userAgent||''))) return null;
+  if(!_isStandalonePwa()) return null;
+  let u;
+  try{
+    const base=(typeof location!=='undefined' && location.href) || undefined;
+    u=new URL(href, base);
+  }catch(_){ return null; }
+  const hereOrigin=(typeof location!=='undefined' && location.origin) || '';
+  if(hereOrigin && u.origin===hereOrigin) return null;
+  if(u.protocol!=='http:' && u.protocol!=='https:') return null;
+  // intent://<host><path>?<query>[#fragment-as-%23]#Intent;scheme=…;action=VIEW;end
+  const rest=u.href.replace(/^https?:\/\//i,'').replace(/#/g,'%23');
+  return 'intent://'+rest+'#Intent;scheme='+u.protocol.replace(':','')+';action=android.intent.action.VIEW;end';
+}
+
+(function(){
+  if(typeof document==='undefined'||!document.addEventListener) return;
+  document.addEventListener('click',e=>{
+    if(!e||e.defaultPrevented) return;
+    if(e.button&&e.button!==0) return;
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return;
+    const a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
+    if(!a||a.hasAttribute('download')) return;
+    const raw=a.getAttribute('href')||'';
+    if(!/^https?:\/\//i.test(raw)) return;
+    const intent=_androidPwaIntentHref(a.href);
+    if(!intent) return;
+    e.preventDefault();
+    window.location.href=intent;
+  },true);
+})();
