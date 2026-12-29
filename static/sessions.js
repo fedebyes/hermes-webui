@@ -2623,6 +2623,7 @@ async function newSession(flash, options={}){
     }
     updateQueueBadge(S.session.session_id);
     syncTopbar();renderMessages();
+    _markSessionPainted(S.session&&S.session.session_id);
     if(typeof _announceNewSessionWorkspace==='function') _announceNewSessionWorkspace(S.session);
     // Keep new-chat first paint instant. The workspace tree / git badge can
     // refresh right after paint unless this caller explicitly needs it loaded
@@ -3556,6 +3557,7 @@ async function loadSession(sid){
       attachLiveStream(sid, activeStreamId, S.session.pending_attachments||[], {reconnecting:true});
     }
     syncTopbar();renderMessages(sameSessionForceReload?{preserveScroll:true}:undefined);
+    _markSessionPainted(sid);
     const restoredAnchorScene=activeStreamId&&typeof window!=='undefined'
       ? ((typeof window._renderLiveAnchorActivitySceneForStream==='function'&&window._renderLiveAnchorActivitySceneForStream(activeStreamId, sid))||
         _renderRuntimeJournalAnchorActivityScene(activeStreamId, sid))
@@ -3702,6 +3704,7 @@ async function loadSession(sid){
       setStatus('');
       setComposerStatus('');
       syncTopbar();renderMessages(sameSessionForceReload?{preserveScroll:true}:undefined);
+      _markSessionPainted(sid);
       const restoredAnchorScene=activeStreamId&&typeof window!=='undefined'
         ? ((typeof window._renderLiveAnchorActivitySceneForStream==='function'&&window._renderLiveAnchorActivitySceneForStream(activeStreamId, sid))||
           _renderRuntimeJournalAnchorActivityScene(activeStreamId, sid))
@@ -3727,6 +3730,7 @@ async function loadSession(sid){
       setComposerStatus('');
       updateQueueBadge(sid);
       syncTopbar();renderMessages(sameSessionForceReload?{preserveScroll:true}:undefined);
+      _markSessionPainted(sid);
       startApprovalPolling(sid);
       // #9101: idle installs (switch, boot restore, reload, same-session
       // refresh) read the YOLO flag too, not only streaming ones. Not awaited.
@@ -4371,12 +4375,58 @@ function _afterSessionFirstPaint(fn, delayMs=0){
   });
 }
 
+// ── Session paint gate for deferred side effects ──────────────────────────
+// `_afterSessionFirstPaint` waits one animation frame, and a frame right after
+// loadSession() starts is still a frame of the PREVIOUS transcript: on a loaded
+// server the messages fetch takes seconds, so the model dropdown, the
+// resolve_model probe and the workspace refresh (list + git-info) all left in
+// parallel with the transcript they exist to follow — part of the measured
+// ~15-request burst on a session switch.
+// The gate holds these side effects until this session's transcript has been
+// handed to renderMessages (_markSessionPainted), then runs them in idle time.
+// The timeout is the safety net for a load that never paints: the task still
+// runs, and the S.session guard inside it drops it when the user moved on.
+const _SESSION_PAINT_DEFERRAL_TIMEOUT_MS = 5000;
+let _sessionPaintedSid = null;
+let _pendingPaintDeferrals = [];
+
+function _sessionIsPainted(sid){
+  return !!sid && _sessionPaintedSid === sid;
+}
+
+function _markSessionPainted(sid){
+  if(!sid) return;
+  _sessionPaintedSid = sid;
+  const due=[];
+  const dropped=[];
+  _pendingPaintDeferrals.forEach((entry)=>{ (entry.sid===sid?due:dropped).push(entry); });
+  _pendingPaintDeferrals = [];
+  dropped.forEach((entry)=>{
+    if(entry.timer){ clearTimeout(entry.timer); entry.timer=0; }
+    entry.resolve(undefined);
+  });
+  due.forEach((entry)=>{
+    if(entry.timer){ clearTimeout(entry.timer); entry.timer=0; }
+    entry.run();
+  });
+}
+
 function _deferSessionSideEffect(sid, fn, delayMs=0){
   if(!sid||typeof fn!=='function') return Promise.resolve();
-  return _afterSessionFirstPaint(()=>{
-    if(!S.session||S.session.session_id!==sid) return undefined;
-    return fn();
-  },delayMs);
+  return new Promise((resolve)=>{
+    const run=()=>{ resolve(_afterSessionFirstPaint(()=>{
+      if(!S.session||S.session.session_id!==sid) return undefined;
+      return fn();
+    },delayMs)); };
+    if(_sessionIsPainted(sid)){ run(); return; }
+    const entry={sid, run, resolve, timer:0};
+    entry.timer=setTimeout(()=>{
+      entry.timer=0;
+      _pendingPaintDeferrals=_pendingPaintDeferrals.filter((e)=>e!==entry);
+      run();
+    }, _SESSION_PAINT_DEFERRAL_TIMEOUT_MS);
+    _pendingPaintDeferrals.push(entry);
+  });
 }
 
 function _deferWorkspaceRefreshForSession(sid, opts={}){

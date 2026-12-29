@@ -7,6 +7,7 @@ import tempfile
 
 import pytest
 
+from tests._session_paint_gate_src import session_paint_gate_source
 from tests.test_inflight_tail_windowed_user_position import (
     NODE,
     SESSIONS_JS_PATH,
@@ -62,6 +63,7 @@ def test_server_window_load_session_recovery_fork_lifecycle(oldest_idx):
         "_projectInflightMessagesForActivityBursts",
     ))
     prelude = _fork_harness(_index_helpers(), _helper_src(), _fork_caller(), oldest_idx=0)
+    prelude = session_paint_gate_source() + prelude
     # Replace the unrelated post-fork navigation seam with the actual loader.
     prelude = prelude.replace("async function loadSession() {}", _function(src, "loadSession"))
     script = prelude + _ensure_loaded_scaffold() + recovery + _function(src, "_ensureMessagesLoaded") + f"""

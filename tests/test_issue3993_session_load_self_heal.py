@@ -6,6 +6,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from tests._session_paint_gate_src import session_paint_gate_source
+
 REPO = Path(__file__).resolve().parent.parent
 SESSIONS_JS = REPO / "static" / "sessions.js"
 NODE = shutil.which("node")
@@ -42,7 +44,7 @@ def _run_load_session_failures(*, statuses, sid, route, saved, current_sid=None,
     catch_close = boot.index("}", catch_open)
     spec = json.dumps({
         "load": js[load_start:load_end],
-        "cache": _switch_cache_source(),
+        "cache": _switch_cache_source() + "\n" + session_paint_gate_source(),
         "routeParser": js[route_start:route_end],
         "profileMismatchParser": js[mismatch_start:mismatch_end],
         "bootCatch": boot[catch_open + 1:catch_close],
@@ -159,7 +161,7 @@ def _run_continuation_restore(responses, *, attempts=1, current_sid=None,
     ])
     spec = json.dumps({
         "load": js[load_start:load_end],
-        "cache": _switch_cache_source(),
+        "cache": _switch_cache_source() + "\n" + session_paint_gate_source(),
         "routeParser": js[route_start:route_end],
         "profileMismatchParser": js[mismatch_start:mismatch_end],
         "draftDependencies": draft_dependencies,

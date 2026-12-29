@@ -11,6 +11,7 @@ import pytest
 
 from tests.js_source_extract import extract_function
 from tests._switch_cache_src import switch_cache_source
+from tests._session_paint_gate_src import session_paint_gate_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,7 +38,7 @@ def _source():
         "_clearSameSessionForceReloadHint",
         "_messageReloadLimitForSession",
     )
-    functions = [switch_cache_source()] + [extract_function(sessions, name) for name in names]
+    functions = [switch_cache_source(), session_paint_gate_source()] + [extract_function(sessions, name) for name in names]
     for name in ("loadSession", "_ensureMessagesLoaded", "_ensureAllMessagesLoaded"):
         functions.append(extract_function(sessions, name, "async function"))
     functions.append(extract_function(ui, "regenerateResponse", "async function"))

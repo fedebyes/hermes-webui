@@ -368,6 +368,7 @@ function createEnvironment() {
   globalThis._applyPendingSessionModelForSession = () => {};
   globalThis.populateModelDropdown = () => {};
   globalThis._deferSessionSideEffect = (sid, fn) => Promise.resolve(fn());
+  globalThis._markSessionPainted = () => {};
   globalThis._hydrateTodosFromSession = () => {};
   globalThis._resolveLineage = () => {};
   globalThis._clearPendingSelections = () => {};

@@ -7,6 +7,7 @@ pathspecs, and keeps all Git subprocess calls shell-free and bounded.
 
 from __future__ import annotations
 
+import copy
 import difflib
 import locale
 import logging
@@ -16,6 +17,7 @@ import subprocess
 import tempfile
 import threading
 import re
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -270,6 +272,7 @@ def _run_git(
             Path(path).unlink(missing_ok=True)
         for path in temporary_dirs:
             shutil.rmtree(path, ignore_errors=True)
+        _invalidate_after_git_command(args)
     if preserve_output_newlines:
         # Same codec text=True would use, minus universal-newline translation:
         # a CR inside a changed line stays inside that line.
@@ -846,6 +849,76 @@ def git_status(workspace: str | Path) -> dict:
             "active": any(filtered_noise.values()),
         },
     }
+
+
+# ── git_status TTL cache (badge / panel reads) ─────────────────────────────
+# /api/git-info is what the workspace badge asks for on every session switch,
+# and one git_status() call spawns up to eight git subprocesses (rev-parse,
+# status --porcelain --ignored --untracked-files=all, four numstat pairs, two
+# path lists) — 0.5-1 s on a loaded box. Concurrent requests share one
+# computation (single-flight) and a snapshot younger than the TTL is served
+# from memory; any mutating git command through _run_git clears the cache, so
+# the badge can never show state older than the last write.
+GIT_STATUS_CACHE_TTL_SECONDS = 10.0
+_GIT_INFO_CACHE: dict[str, tuple[float, dict]] = {}
+_GIT_INFO_LOCKS: dict[str, threading.Lock] = {}
+_GIT_INFO_CACHE_GUARD = threading.Lock()
+_GIT_INFO_GENERATION = 0
+
+# Commands that only read. Anything else (and an unknown command) invalidates.
+_GIT_READ_ONLY_COMMANDS = frozenset({
+    "status", "diff", "rev-parse", "rev-list", "for-each-ref", "ls-files",
+    "ls-tree", "show", "log", "cat-file", "describe", "blame", "grep",
+    "show-ref", "name-rev", "merge-base", "shortlog", "version",
+})
+
+
+def _git_status_cache_key(workspace: str | Path) -> str:
+    try:
+        return str(Path(workspace).expanduser().resolve())
+    except OSError:
+        return str(workspace)
+
+
+def invalidate_git_info_cache() -> None:
+    """Drop every cached snapshot and bump the generation (a write ran)."""
+    global _GIT_INFO_GENERATION
+    with _GIT_INFO_CACHE_GUARD:
+        _GIT_INFO_GENERATION += 1
+        _GIT_INFO_CACHE.clear()
+
+
+def _invalidate_after_git_command(args: list[str]) -> None:
+    """Invalidate when the executed command is not a read-only one."""
+    if not args or args[0] not in _GIT_READ_ONLY_COMMANDS:
+        invalidate_git_info_cache()
+
+
+def git_status_cached(
+    workspace: str | Path,
+    *,
+    ttl: float = GIT_STATUS_CACHE_TTL_SECONDS,
+) -> dict:
+    """git_status() behind a short TTL cache with single-flight per workspace."""
+    key = _git_status_cache_key(workspace)
+    with _GIT_INFO_CACHE_GUARD:
+        hit = _GIT_INFO_CACHE.get(key)
+        if hit is not None and time.monotonic() - hit[0] < ttl:
+            return copy.deepcopy(hit[1])
+        lock = _GIT_INFO_LOCKS.setdefault(key, threading.Lock())
+        generation = _GIT_INFO_GENERATION
+    with lock:
+        with _GIT_INFO_CACHE_GUARD:
+            hit = _GIT_INFO_CACHE.get(key)
+            if hit is not None and time.monotonic() - hit[0] < ttl:
+                return copy.deepcopy(hit[1])
+        status = git_status(workspace)
+        with _GIT_INFO_CACHE_GUARD:
+            # A write that landed while this snapshot was being computed owns
+            # the next read: do not store a value that predates it.
+            if _GIT_INFO_GENERATION == generation:
+                _GIT_INFO_CACHE[key] = (time.monotonic(), copy.deepcopy(status))
+        return status
 
 
 def _branch_ahead_behind(ctx: GitContext, branch: str, upstream: str) -> tuple[int, int]:

@@ -19630,10 +19630,10 @@ def handle_get(handler, parsed) -> bool:
                 workspace = resolve_trusted_workspace(cli_meta["workspace"])
             except (FileNotFoundError, ValueError):
                 return j(handler, {"git": None})
-        from api.workspace_git import GitWorkspaceError, git_status
+        from api.workspace_git import GitWorkspaceError, git_status_cached
 
         try:
-            status = git_status(Path(workspace))
+            status = git_status_cached(Path(workspace))
         except GitWorkspaceError as e:
             return _git_bad(handler, e)
         totals = status.get("totals") or {}
@@ -34484,9 +34484,9 @@ def _handle_git_status(handler, parsed):
     if workspace is None:
         return True
     try:
-        from api.workspace_git import GitWorkspaceError, git_status
+        from api.workspace_git import GitWorkspaceError, git_status_cached
 
-        return j(handler, {"git": git_status(workspace)})
+        return j(handler, {"git": git_status_cached(workspace)})
     except GitWorkspaceError as e:
         return _git_bad(handler, e)
 

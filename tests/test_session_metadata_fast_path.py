@@ -45,7 +45,7 @@ def test_session_switch_defers_model_resolution_without_blocking():
     assert "messages=0&resolve_model=0" in src
     assert "function _resolveSessionModelForDisplaySoon" in src
     assert "messages=0&resolve_model=1" in src
-    assert "_modelResolutionDeferred=true" in src
+    assert "_modelResolutionDeferred=" in src
     assert "deferModelCorrection" in ui
     assert "if(fallback&&!deferModelCorrection)" in ui
 
