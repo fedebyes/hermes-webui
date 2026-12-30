@@ -132,6 +132,7 @@ def _new_session_driver(
         function setComposerStatus(){{}}
         function syncTopbar(){{}}
         function renderMessages(){{}}
+        function _markSessionPainted(){{}}
         function loadDir(){{return Promise.resolve();}}
         {new_session}
         {call}.then(()=>{{

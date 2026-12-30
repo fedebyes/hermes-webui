@@ -154,6 +154,7 @@ function createTab(server, name, overrides = null, extraSrc = []) {
     'let _messagesTruncated = false; let _oldestIdx = 0; let _loadingOlder = false;',
     'let _allSessions = [];',
     extractSection(sessionsJs, '// ── Session switch cache', 'async function loadSession('),
+    extractSection(sessionsJs, 'function _afterSessionFirstPaint(', 'function _deferWorkspaceRefreshForSession('),
     extractFunction(sessionsJs, 'loadSession'),
     extractSection(messagesJs, '// ── YOLO mode state ──', 'async function toggleYoloFromApproval('),
     extractSection(commandsJs, '// ── YOLO mode toggle ──', '// ── Branch / fork command'),

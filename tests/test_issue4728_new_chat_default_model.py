@@ -159,6 +159,7 @@ for (const name of [
   '_setLiveAssistantTps',
   '_syncCtxIndicator',
   'showToast',
+  '_markSessionPainted',
 ]) {
   globalThis[name] = () => {};
 }
