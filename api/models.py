@@ -144,7 +144,16 @@ BACKGROUND_CLI_SOURCES = ("cron", "webhook", "kanban")
 # out of user session lists, and a script driving one per batch can create
 # thousands of them.
 INTERACTIVE_WINDOW_EXCLUDED_CLI_SOURCES = BACKGROUND_CLI_SOURCES + ("oneshot", "tool")
-_CLI_SESSIONS_CACHE_TTL_SECONDS = 5.0
+# Local (asus): 60 s, not 5 s. While a WebUI session is active, state.db is
+# written on every message, which moves the route-level sidebar source stamp
+# (api/routes.py `_session_list_cache_source_stamp`) and starts a background
+# rebuild of the whole /api/sessions payload roughly once per client poll. Each
+# rebuild paid this projection again once 5 s had passed -- the single largest
+# stage in the slow-request dumps of 2026-12-24..30 (72 s over 28 dumps, max
+# 6.1 s under host load, against 0.25 s idle). The sidebar does not need a
+# brand-new CLI projection every poll: a new Telegram/cron session appearing up
+# to a minute late is the intended trade. Streaming keeps the 45 s window.
+_CLI_SESSIONS_CACHE_TTL_SECONDS = 60.0
 # While a turn is actively streaming, hold the CLI/cron projection longer than
 # one poll interval (mirrors the route-level #4808 hold-down). The frontend
 # polls /api/sessions on the static/sessions.js `_streamingPollMs` cadence.
