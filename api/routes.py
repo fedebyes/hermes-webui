@@ -27256,7 +27256,7 @@ def _handle_tts(handler, parsed):
     voice = ""
     rate_str = ""
     pitch_str = ""
-    engine = "edge"  # "edge" | "elevenlabs" | "openai" | "browser" (browser is client-side only)
+    engine = "edge"  # "edge" | "elevenlabs" | "openai" | "phonon" | "browser" (browser is client-side only)
 
     if handler.command != "POST":
         from api.helpers import bad as _bad
@@ -27283,7 +27283,7 @@ def _handle_tts(handler, parsed):
                 persisted_engine = ""
             engine = (
                 persisted_engine
-                if persisted_engine in {"edge", "elevenlabs", "openai"}
+                if persisted_engine in {"edge", "elevenlabs", "openai", "phonon"}
                 else "edge"
             )
         else:
@@ -27345,6 +27345,78 @@ def _handle_tts(handler, parsed):
         logger.warning("TTS rate limit hit for client=%s", limiter._get_client_key(handler))
         from api.helpers import bad as _bad
         return _bad(handler, "rate limit exceeded — please wait", 429)
+
+    # ── Phonon local TTS (tts.providers.phonon command provider) ────────
+    # Local Italian TTS through the same Hermes command provider the gateway
+    # uses; the text never leaves the host.
+    if engine == "phonon":
+        import tempfile as _tempfile
+
+        try:
+            from api.config import get_config
+            tts_cfg = (get_config() or {}).get("tts", {})
+        except Exception:
+            tts_cfg = {}
+        phonon_cfg = {}
+        if isinstance(tts_cfg, dict):
+            _provs = tts_cfg.get("providers")
+            if isinstance(_provs, dict) and isinstance(_provs.get("phonon"), dict):
+                phonon_cfg = _provs["phonon"]
+        cmd_tmpl = str(phonon_cfg.get("command") or "").strip()
+        if not cmd_tmpl:
+            from api.helpers import bad as _bad
+            return _bad(handler, "phonon TTS not configured", 503)
+        try:
+            timeout = float(phonon_cfg.get("timeout") or 300)
+        except (TypeError, ValueError):
+            timeout = 300.0
+        phonon_voice = str(voice or phonon_cfg.get("voice") or "").strip()
+        # The voice token lands in an argv slot: accept only a plain name.
+        if phonon_voice and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", phonon_voice):
+            from api.helpers import bad as _bad
+            return _bad(handler, "invalid voice", 400)
+        try:
+            with _tempfile.TemporaryDirectory(prefix="wui-phonon-") as td:
+                in_path = os.path.join(td, "in.txt")
+                out_path = os.path.join(td, "out.mp3")
+                with open(in_path, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                argv = [
+                    part.replace("{input_path}", in_path)
+                    .replace("{output_path}", out_path)
+                    .replace("{voice}", phonon_voice)
+                    for part in shlex.split(cmd_tmpl)
+                ]
+                proc = subprocess.run(argv, capture_output=True, timeout=timeout, check=False)
+                if proc.returncode != 0 or not os.path.isfile(out_path):
+                    logger.warning(
+                        "phonon TTS command failed rc=%s stderr=%s",
+                        proc.returncode,
+                        (proc.stderr or b"").decode("utf-8", "replace")[:300],
+                    )
+                    from api.helpers import bad as _bad
+                    return _bad(handler, "phonon TTS generation failed", 502)
+                with open(out_path, "rb") as fh:
+                    audio_data = fh.read()
+        except subprocess.TimeoutExpired:
+            logger.warning("phonon TTS timed out after %ss", timeout)
+            from api.helpers import bad as _bad
+            return _bad(handler, "phonon TTS timed out", 504)
+        except Exception:
+            logger.exception("phonon TTS generation failed")
+            from api.helpers import bad as _bad
+            return _bad(handler, "phonon TTS generation failed", 500)
+
+        handler.send_response(200)
+        handler.send_header("Content-Type", "audio/mpeg")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", str(len(audio_data)))
+        handler.end_headers()
+        try:
+            handler.wfile.write(audio_data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return True
 
     # ── ElevenLabs TTS ──────────────────────────────────────────────────
     if engine == "elevenlabs":

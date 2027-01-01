@@ -12932,7 +12932,10 @@ function _stopActivePlaybackAudio(){
   _playingEdgeAudio=null;
 }
 
-function _playEdgeTtsChunked(text, btn){
+function _playEdgeTtsChunked(text, btn, engineName){
+  // engineName: 'edge' (default) or 'phonon' — the local server TTS goes through
+  // the same chunked /api/tts path; only the payload differs (no edge voice/rate).
+  const _ttsEngine=(engineName==='phonon')?'phonon':'edge';
   if(btn) btn.dataset.speaking='1';
   // Claim the generation before releasing the previous playback's audio, so
   // the old generation is already invalid when its stop-fallout callbacks run.
@@ -12973,10 +12976,13 @@ function _playEdgeTtsChunked(text, btn){
     // #7529: the profile captured at playback start travels with every chunk —
     // the scheduler can hold one for up to 2s and re-send it after a 429.
     const _chunkProfile=playbackProfile;
+    const _ttsPayload=(_ttsEngine==='phonon')
+      ?{text:chunk, engine:'phonon', profile:_chunkProfile}
+      :{text:chunk, voice:voice, rate:rate, pitch:pitch, engine:'edge', profile:_chunkProfile};
     _sendTtsRequest({
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:chunk, voice:voice, rate:rate, pitch:pitch, engine:'edge', profile:_chunkProfile})
+      body:JSON.stringify(_ttsPayload)
     }, _owns)
     .then(function(res){
       if(!_owns()) return;
@@ -13033,8 +13039,8 @@ function speakMessage(btn){
     _playElevenLabsTts(clean, btn);
     return;
   }
-  if(engine==='edge'){
-    _playEdgeTtsChunked(clean, btn);
+  if(engine==='edge'||engine==='phonon'){
+    _playEdgeTtsChunked(clean, btn, engine);
     return;
   }
   // Extension-registered TTS engine (window.registerHermesTtsEngine). Synthesize
@@ -13422,8 +13428,8 @@ function autoReadLastAssistant(){
     _playElevenLabsTts(clean, null);
     return;
   }
-  if(engine==='edge'){
-    _playEdgeTtsChunked(clean, null);
+  if(engine==='edge'||engine==='phonon'){
+    _playEdgeTtsChunked(clean, null, engine);
     return;
   }
   // Extension-registered TTS engine (window.registerHermesTtsEngine): synth via
@@ -28328,7 +28334,7 @@ function _ttsBubbleEngine(){
   // so the browser engine falls back to server edge TTS here.
   let e='';
   try{ e=localStorage.getItem('hermes-tts-engine')||''; }catch(_){}
-  return (e==='openai'||e==='elevenlabs'||e==='edge')?e:'edge';
+  return (e==='openai'||e==='elevenlabs'||e==='edge'||e==='phonon')?e:'edge';
 }
 function _ttsBubbleRawText(el){
   const c=el&&el.parentElement;
