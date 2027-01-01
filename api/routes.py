@@ -4087,8 +4087,12 @@ def _get_cached_session_list_payload(
         timeout = _SESSIONS_CACHE_WAIT_SECONDS
     event.wait(timeout)
 
-    latest, is_fresh = _session_list_cache_get(key, allow_stale=False)
-    if latest is not None:
+    # Re-probe without evicting. A strict probe pops a source-stale entry, and
+    # under state.db churn that entry is what every later request during this
+    # rebuild would reuse; popping it sent each of them to the fallback build
+    # below, beside the live owner (#9474).
+    latest, latest_status = _session_list_cache_probe(key, allow_stale=True)
+    if latest_status == _SESSION_LIST_CACHE_FRESH:
         if diag is not None:
             try:
                 diag.stage("session_list_cache_wait_hit")
@@ -29107,7 +29111,9 @@ def _handle_live_models(handler, parsed):
                             headers={"Authorization": f"Bearer {_api_key}"},
                         )
                         
-                        with urllib.request.urlopen(_req, timeout=CUSTOM_MODELS_ENDPOINT_TIMEOUT_SECONDS) as _resp:
+                        from api.config import _urlopen_no_redirect
+
+                        with _urlopen_no_redirect(_req, timeout=CUSTOM_MODELS_ENDPOINT_TIMEOUT_SECONDS) as _resp:
                             _body = json.loads(_resp.read())
                         
                         # Parse response: {"data": [{"id": "model1", ...}, ...]}
@@ -29192,11 +29198,13 @@ def _handle_live_models(handler, parsed):
                             if _active_provider == provider:
                                 _key = _model_cfg.get("api_key")
                     if _key:
+                        from api.config import _urlopen_no_redirect
+
                         _req = urllib.request.Request(
                             f"{_ep}/models",
                             headers={"Authorization": f"Bearer {_key}"},
                         )
-                        with urllib.request.urlopen(_req, timeout=8) as _resp:
+                        with _urlopen_no_redirect(_req, timeout=8) as _resp:
                             _body = json.loads(_resp.read())
                         ids = [m.get("id", "") for m in _body.get("data", []) if m.get("id")]
                         logger.debug("Live-fetched %d models from %s /v1/models", len(ids), provider)
@@ -33558,6 +33566,16 @@ def _handle_chat_sync(handler, body):
     # construction through the end of run_conversation (closed in ``finally``).
     _sync_turn_scope = contextlib.ExitStack()
     try:
+        # The session platform marker for this turn, held in the context for
+        # the whole turn (released with the scope in ``finally``). The
+        # ``os.environ`` copy is shared with overlapping streamed chats, and
+        # one of those ending removes it while this turn is still running.
+        try:
+            from gateway.session_context import _SESSION_PLATFORM
+
+            _sync_turn_scope.callback(_SESSION_PLATFORM.reset, _SESSION_PLATFORM.set("webui"))
+        except Exception:
+            logger.debug("sync turn _SESSION_PLATFORM bind failed", exc_info=True)
         AIAgent = require_ai_agent_class()
 
         with CHAT_LOCK:

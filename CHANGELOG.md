@@ -6,6 +6,7 @@
 ### Performance
 
 - Reduce sidebar rebuild traversal by holding eligible archived index rows out of metadata enrichment, while preserving archive counts and catalog consumers. Idle session-list cache freshness now adapts to the most recent rebuild duration within a bounded window; streaming freshness is unchanged. Related to #9474. Thanks @webtecnica (#9477).
+- **Keep warm session-list waiters from triggering overlapping rebuilds (#9703, refs #9474).** A waiter could discard a source-stale cache entry while another request was rebuilding it, causing later waiters to start fallback builds beside the owner. It now keeps that entry available and accepts a result as fresh only under the existing freshness check. Cold-cache fallback and save/rename invalidation are unchanged. A stuck rebuild owner can still leave a warm list stale; that follow-up remains tracked in #9705.
 - **Changing reasoning effort on a WebUI-native chat no longer scans the full CLI sidebar projection (#9479, fixes #9290).** `POST /api/reasoning` previously called `_lookup_cli_session_metadata(session_id)` unconditionally before taking the session lock, triggering a full `get_cli_sessions()` projection even for native WebUI chats whose lookup result was discarded. It now skips that lookup when the in-memory session carries no CLI/external markers and the active profile's `state.db` identifies `sessions.source` as `"webui"`; legacy imported CLI sidecars, marked CLI sessions, missing rows, unknown sources, and unreadable databases keep the conservative lookup unchanged. Thanks @chhxbchhxb (and @zhangkom for the original implementation in #9303).
 
 - **Fork a scheduled-job (cron) conversation into your own editable chat.** Cron-run sessions are read-only (the scheduler owns them), so you couldn't continue one. You can now branch/fork a cron session into a new WebUI-owned conversation — the original read-only session is never modified, and the fork picks up its history so you can carry on. Only genuine cron sessions qualify (verified by the server-side source, not a guessable id), and every other read-only session stays unbranchable. Thanks @rodboev. (#5555, #5477)
@@ -37,6 +38,14 @@
   exactly as before. Thanks @ybai08. (#8138, fixes #8126)
 
 ### Fixed
+
+- Cancel pending prompt-cache warming before evicted Agents' session handles close, avoiding the reported closed-store background traceback. (#9707, fixes #9706, reported by @littlebill0110; thanks @lumpenop)
+
+- Keep external memory working with newer Hermes Agents when using multiple profiles. (#9779, fixes #9778, reported by @Steavy; @nesquena-hermes)
+
+- Keep each chat's platform marker for its whole turn. A subagent that is still working after its chat has finished answering can't ask you a question until that chat is answering again. A command or script that needs your answer is refused; ask for it again in the chat. (#9774, @nesquena-hermes)
+
+- The WebUI's `/models` probes of configured endpoints no longer follow HTTP redirects. If a provider's endpoint redirects (for example http to https), set its `base_url` to the final URL, or list its models under `models:`. Model lists that come from the Agent are unaffected. [#9727 @nesquena-hermes]
 
 - **Terminal Agent cache:** Refresh cached Agents after SSH port or Docker, Singularity, Modal and Daytona image-setting changes. Existing terminal environments keep their separate lifecycle. (#9386, thanks @webtecnica; related to #5937.)
 
