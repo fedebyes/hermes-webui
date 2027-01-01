@@ -28506,8 +28506,13 @@ function _ensureTtsBubble(container){
   holder.innerHTML=_ttsBubbleHtml(key);
   const node=holder.firstElementChild;
   if(!node) return null;
-  const foot=Array.from(container.children||[]).find(c=>c.classList&&c.classList.contains('msg-foot'))||null;
-  container.insertBefore(node, foot);
+  // Voice-notes mode (local patch): the audio bubble sits ABOVE the reply text,
+  // which becomes the small transcript under it — so the bubble is inserted
+  // before `.msg-body` (fallback: before `.msg-foot`, as before).
+  const kidsNow=Array.from(container.children||[]);
+  const bodyEl=kidsNow.find(c=>c.classList&&c.classList.contains('msg-body'))||null;
+  const foot=kidsNow.find(c=>c.classList&&c.classList.contains('msg-foot'))||null;
+  container.insertBefore(node, bodyEl||foot);
   _wireTtsBubble(node);
   node._ttsWired=true;
   if(_ttsBubbleCache.has(key)) _applyTtsAudio(node, _ttsBubbleCache.get(key));

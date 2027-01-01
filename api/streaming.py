@@ -14630,6 +14630,7 @@ def _run_agent_streaming(
     model_provider=None,
     goal_related=False,
     moa_config=None,
+    voice_turn=False,
 ):
     """Run agent in background thread, writing SSE events to STREAMS[stream_id].
 
@@ -17122,7 +17123,20 @@ def _run_agent_streaming(
             _run_conversation_projected_history = _agent_replay_settle_projection(
                 _run_conversation_kwargs.get("conversation_history") or []
             )
+            if voice_turn and agent is not None:
+                # Voice-notes mode (local patch): a spoken turn arms the agent's spoken
+                # reply note (voice.concise_responses / voice.instructions), the same
+                # marker the Telegram gateway sets for a voice note.
+                try:
+                    agent._spoken_reply_pending = True
+                except Exception:
+                    logger.debug("could not arm the spoken reply note", exc_info=True)
             result = agent.run_conversation(**_run_conversation_kwargs)
+            if voice_turn and agent is not None:
+                try:
+                    agent._spoken_reply_pending = False
+                except Exception:
+                    pass
             _remember_pending_steer_result(result)
             # #7237 review round-N+1 residual (nesquena-hermes, 2026-09-28):
             # wholesale-replacement authority for the settle must come from the

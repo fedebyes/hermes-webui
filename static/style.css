@@ -8077,6 +8077,11 @@ body.voice-notes-recording .composer-box{border-color:var(--error);box-shadow:0 
 .msg-voice-tts.is-failed audio{display:block;height:30px;}
 .msg-voice-tts.is-synthing .attach-voice-dur{opacity:.5;}
 body:not(.voice-notes-mode) .msg-voice-tts{display:none;}
+/* Voice-notes mode: the reply text sits under the audio bubble as a small, muted transcript. */
+body.voice-notes-mode .msg-row[data-role="assistant"] .msg-body,
+body.voice-notes-mode .assistant-segment .msg-body{font-size:12px;line-height:1.5;color:var(--muted);}
+body.voice-notes-mode .msg-row[data-role="assistant"] .msg-body p,
+body.voice-notes-mode .assistant-segment .msg-body p{margin-top:2px;margin-bottom:2px;}
 @media (max-width:640px){
   .voice-notes-rec-status{font-size:11px;}
 }

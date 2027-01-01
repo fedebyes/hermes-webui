@@ -30957,11 +30957,14 @@ def _active_stream_blocks_chat_start(session, stream_id: str | None) -> bool:
     return _pending_turn_in_registration_window(session)
 
 
-def _local_agent_worker_kwargs(*, model_provider, goal_related: bool, moa_config) -> dict:
+def _local_agent_worker_kwargs(*, model_provider, goal_related: bool, moa_config, voice_turn: bool = False) -> dict:
     """Build kwargs shared by both launch sites for the in-process worker."""
     kwargs = {"model_provider": model_provider, "goal_related": goal_related}
     if moa_config:
         kwargs["moa_config"] = moa_config
+    if voice_turn:
+        # Voice-notes mode (local patch): a spoken turn gets the agent's spoken reply note.
+        kwargs["voice_turn"] = True
     return kwargs
 
 
@@ -31435,6 +31438,7 @@ def _start_chat_stream_for_session(
     rearm_deferred_wakeup: bool = False,
     consumed_claimed_by_dispatch: bool = False,
     on_admitted=None,
+    voice_turn: bool = False,
 ):
     """Persist pending state, register an SSE channel, and start an agent turn.
 
@@ -31689,6 +31693,7 @@ def _start_chat_stream_for_session(
                             model_provider=model_provider,
                             goal_related=goal_related,
                             moa_config=moa_config,
+                            voice_turn=voice_turn,
                         )
                     if backend_is_gateway:
                         from api.gateway_chat import _mark_gateway_run_starting
@@ -31942,6 +31947,7 @@ def _start_run(
     rearm_deferred_wakeup: bool = False,
     consumed_claimed_by_dispatch: bool = False,
     on_admitted=None,
+    voice_turn: bool = False,
 ):
     """Shared start-run helper for /api/chat/start and start_session_turn.
 
@@ -32037,6 +32043,7 @@ def _start_run(
                 rearm_deferred_wakeup=rearm_deferred_wakeup,
                 consumed_claimed_by_dispatch=consumed_claimed_by_dispatch,
                 on_admitted=on_admitted,
+                voice_turn=voice_turn,
             )
 
         def _legacy_adapter_factory():
@@ -32091,6 +32098,7 @@ def _start_run(
         rearm_deferred_wakeup=rearm_deferred_wakeup,
         consumed_claimed_by_dispatch=consumed_claimed_by_dispatch,
         on_admitted=on_admitted,
+        voice_turn=voice_turn,
     )
 
 
@@ -33325,6 +33333,8 @@ def _handle_chat_start(handler, body, diag=None):
             "goal_continuation_id": _resolve_chat_start_goal_continuation_id(
                 body, getattr(s, "session_id", "") or ""
             ),
+            # Voice-notes mode (local patch): the client flags a turn that carries a voice note.
+            "voice_turn": body.get("voice_turn") is True,
         }
         if not gateway_chat_enabled and moa_config is not None:
             start_run_kwargs["moa_config"] = moa_config

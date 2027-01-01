@@ -2194,6 +2194,14 @@ async function send(){
   let msgText=text;
   if(uploaded.length&&!msgText)msgText=`I've uploaded ${uploaded.length} file(s): ${uploadedPaths.join(', ')}`;
   else if(uploaded.length)msgText=`${text}\n\n[Attached files: ${uploadedPaths.join(', ')}]`;
+  // Voice-notes mode (local patch): a turn that carries a voice note is a spoken turn.
+  // Flag it so the server arms the agent's spoken reply note (voice.concise_responses /
+  // voice.instructions, the same mechanism the Telegram gateway uses).
+  let _voiceTurn=false;
+  try{
+    _voiceTurn=!!(typeof document!=='undefined'&&document.body&&document.body.classList.contains('voice-notes-mode'))
+      && Array.from(_submittedFiles||[]).some(f=>String((f&&f.type)||'').toLowerCase().startsWith('audio/'));
+  }catch(_){_voiceTurn=false;}
   if(_forcedSkillDirectivePending){
     const _pending=_forcedSkillDirectivePending;
     if(!_pending.sessionId||_pending.sessionId===activeSid){
@@ -2365,6 +2373,7 @@ async function send(){
       profile:_ownerOnScreenBeforeStart?(S.activeProfile||S.session.profile||'default'):_ownerProfile,
       explicit_model_pick:_explicitPick||undefined,
       attachments:uploaded.length?uploaded:undefined,
+      voice_turn:_voiceTurn||undefined,
       moa_config:_pendingMoaConfig?true:undefined,
       // #7855: the admission token for a continuation being drained from the
       // queue (kept through edits/combines/late sends). Bound to THIS send
