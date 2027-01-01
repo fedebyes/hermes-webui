@@ -8,9 +8,7 @@ the placeholders were substituted, and the persisted-engine allowlist accepts
 """
 import io
 import json
-import os
 import stat
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
