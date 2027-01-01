@@ -17,6 +17,8 @@ from __future__ import annotations
 import sqlite3
 import threading
 
+import pytest
+
 import api.models as models
 import api.profiles as profiles
 import api.routes as routes
@@ -76,6 +78,16 @@ def test_a_cli_request_after_a_commit_sees_it_while_another_rebuild_runs(tmp_pat
         models.clear_cli_sessions_cache()
 
 
+@pytest.mark.skip(
+    reason=(
+        "asus local patch sidebar-stale-async: a source-stale session-list owner "
+        "serves the cached payload at once and rebuilds in the background, so the "
+        "owner request here never returns the committed rows synchronously (#9474 "
+        "synchronous-owner contract); the local contract is pinned by "
+        "tests/test_session_sidebar_cache.py"
+        "::test_session_list_cache_source_changed_owner_returns_stale_and_rebuilds_in_background"
+    )
+)
 def test_a_session_list_build_never_certifies_cli_rows_older_than_its_stamp(tmp_path, monkeypatch):
     env, gate = _cli_env(tmp_path, monkeypatch)
 

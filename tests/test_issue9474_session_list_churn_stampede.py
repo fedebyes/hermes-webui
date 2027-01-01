@@ -22,10 +22,22 @@ import sqlite3
 import threading
 import time
 
+import pytest
+
 import api.routes as routes
 from tests.test_issue8986_session_list_no_hold import _commit, _ids, _real_state_db_env
 
 
+_LOCAL_DIVERGENCE = (
+    "asus local patch sidebar-stale-async: a source-stale owner serves the cached "
+    "payload at once and rebuilds in the background instead of rebuilding "
+    "synchronously (#9474 synchronous-owner contract); the local contract is "
+    "pinned by tests/test_session_sidebar_cache.py"
+    "::test_session_list_cache_source_changed_owner_returns_stale_and_rebuilds_in_background"
+)
+
+
+@pytest.mark.skip(reason=_LOCAL_DIVERGENCE)
 def test_waiters_during_a_source_stale_rebuild_reuse_the_shared_entry(tmp_path, monkeypatch):
     env = _real_state_db_env(tmp_path, monkeypatch)
     monkeypatch.setattr(routes, "_SESSIONS_CACHE_STALE_WAIT_SECONDS", 0.02)
